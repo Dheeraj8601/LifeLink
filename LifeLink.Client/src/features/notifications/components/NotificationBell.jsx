@@ -1,10 +1,13 @@
+
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+
 import { useNotifications } from '../context/NotificationContext'
 import './NotificationBell.css'
-import { useNavigate } from 'react-router-dom'
 
 const NotificationBell = () => {
     const [isOpen, setIsOpen] = useState(false)
+    const [actionError, setActionError] = useState('')
     const navigate = useNavigate()
 
     const {
@@ -12,12 +15,19 @@ const NotificationBell = () => {
         unreadCount,
         markAsRead,
         markAllAsRead,
-        removeNotification,
-        clearNotifications,
     } = useNotifications()
 
-    const handleNotificationClick = (notification) => {
-        markAsRead(notification.id)
+    const handleNotificationClick = async (notification) => {
+        setActionError('')
+
+        try {
+            await markAsRead(notification.id)
+        } catch (error) {
+            console.error('Failed to mark notification as read:', error)
+            setActionError('Unable to update notification read status.')
+            return
+        }
+
         setIsOpen(false)
 
         if (notification.bloodRequestId) {
@@ -29,12 +39,23 @@ const NotificationBell = () => {
         }
     }
 
+    const handleMarkAllAsRead = async () => {
+        setActionError('')
+
+        try {
+            await markAllAsRead()
+        } catch (error) {
+            console.error('Failed to mark all notifications as read:', error)
+            setActionError('Unable to mark notifications as read.')
+        }
+    }
+
     return (
         <div className="notification-container">
             <button
                 type="button"
                 className="notification-bell-button"
-                onClick={() => setIsOpen((previous) => !previous)}
+                onClick={() => setIsOpen(previous => !previous)}
                 aria-label={`Notifications. ${unreadCount} unread`}
                 aria-expanded={isOpen}
             >
@@ -70,23 +91,20 @@ const NotificationBell = () => {
                         </button>
                     </div>
 
-                    {notifications.length > 0 && (
+                    {unreadCount > 0 && (
                         <div className="notification-actions">
-                            {unreadCount > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={markAllAsRead}
-                                >
-                                    Mark all as read
-                                </button>
-                            )}
-
                             <button
                                 type="button"
-                                onClick={clearNotifications}
+                                onClick={handleMarkAllAsRead}
                             >
-                                Clear all
+                                Mark all as read
                             </button>
+                        </div>
+                    )}
+
+                    {actionError && (
+                        <div className="alert alert-danger m-2 py-2">
+                            {actionError}
                         </div>
                     )}
 
@@ -105,13 +123,14 @@ const NotificationBell = () => {
                                 </p>
                             </div>
                         ) : (
-                            notifications.map((notification) => (
+                            notifications.map(notification => (
                                 <div
                                     key={notification.id}
-                                    className={`notification-item ${notification.isRead
+                                    className={`notification-item ${
+                                        notification.isRead
                                             ? 'read'
                                             : 'unread'
-                                        }`}
+                                    }`}
                                 >
                                     <button
                                         type="button"
@@ -127,43 +146,23 @@ const NotificationBell = () => {
                                         </div>
 
                                         <div className="notification-text">
-                                            <h6>
-                                                {notification.title}
-                                            </h6>
+                                            <h6>{notification.title}</h6>
 
-                                            <p>
-                                                {notification.message}
-                                            </p>
+                                            <p>{notification.message}</p>
 
                                             <span className="notification-time">
                                                 {new Date(
                                                     notification.receivedAt
-                                                ).toLocaleTimeString(
-                                                    [],
-                                                    {
-                                                        hour: '2-digit',
-                                                        minute: '2-digit',
-                                                    }
-                                                )}
+                                                ).toLocaleString([], {
+                                                    dateStyle: 'short',
+                                                    timeStyle: 'short',
+                                                })}
                                             </span>
                                         </div>
 
                                         {!notification.isRead && (
                                             <span className="unread-dot" />
                                         )}
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        className="notification-delete-button"
-                                        onClick={() =>
-                                            removeNotification(
-                                                notification.id
-                                            )
-                                        }
-                                        aria-label="Remove notification"
-                                    >
-                                        ×
                                     </button>
                                 </div>
                             ))

@@ -58,4 +58,15 @@ public class AdminRepository : IAdminRepository
 
         return true;
     }
+
+    public async Task<AdminDashboardStatisticsResponse> GetDashboardStatisticsAsync(
+    CancellationToken cancellationToken = default)
+    {
+        var results = await _context.Database
+            .SqlQueryRaw<AdminDashboardStatisticsResponse>(
+                "EXEC dbo.usp_Admin_GetDashboardStatistics")
+            .ToListAsync(cancellationToken);
+
+        return results.Single();
+    }
 }

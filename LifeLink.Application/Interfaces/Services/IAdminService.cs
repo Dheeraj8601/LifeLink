@@ -15,4 +15,6 @@ public interface IAdminService
         int donorId,
         string rejectionReason,
         CancellationToken cancellationToken = default);
+
+    Task<AdminDashboardStatisticsResponse> GetDashboardStatisticsAsync(CancellationToken cancellationToken = default);
 }

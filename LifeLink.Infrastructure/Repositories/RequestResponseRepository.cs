@@ -216,4 +216,47 @@ public class RequestResponseRepository : IRequestResponseRepository
                     response.Status == "Accepted",
                 cancellationToken);
     }
+
+    public async Task<bool> IsDonorEligibleForAcceptanceAsync(
+        int donorProfileId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.DonorProfiles
+            .AnyAsync(
+                donor =>
+                    donor.Id == donorProfileId &&
+                    donor.IsAvailable &&
+                    donor.IsVerified,
+                cancellationToken);
+    }
+
+    public async Task<int?> GetUserIdByDonorProfileIdAsync(
+        int donorProfileId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.DonorProfiles
+            .AsNoTracking()
+            .Where(donor => donor.Id == donorProfileId)
+            .Select(donor => (int?)donor.UserId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<RequestResponse?> GetByIdForDonorAsync(
+    int responseId,
+    int donorUserId,
+    CancellationToken cancellationToken = default)
+    {
+        var entity = await (
+            from response in _context.RequestResponses.AsNoTracking()
+            join donor in _context.DonorProfiles.AsNoTracking()
+                on response.DonorId equals donor.Id
+            where response.Id == responseId &&
+                  donor.UserId == donorUserId
+            select response
+        ).FirstOrDefaultAsync(cancellationToken);
+
+        return entity is null
+            ? null
+            : RequestResponseMapper.ToDomain(entity);
+    }
 }

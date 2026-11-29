@@ -2,6 +2,7 @@
 import Navbar from "../../../components/layout/Navbar";
 import Footer from "../../../components/layout/Footer";
 import PendingDonors from "../components/PendingDonors";
+import AdminDashboardStatistics from "../components/AdminDashboardStatistics";
 
 function AdminDashboard() {
     return (
@@ -12,10 +13,15 @@ function AdminDashboard() {
                 <div className="mb-4">
                     <h1>Admin Dashboard</h1>
                     <p className="text-muted">
-                        Manage donor registrations and verification.
+                        Manage donor registrations, verification,
+                        and platform statistics.
                     </p>
                 </div>
 
+                {/* Platform Statistics */}
+                <AdminDashboardStatistics />
+
+                {/* Donor Management */}
                 <PendingDonors />
             </main>
 

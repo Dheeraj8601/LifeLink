@@ -2,6 +2,13 @@
 import apiClient from "../../../core/api/apiClient";
 
 const adminService = {
+    getDashboardStatistics: async () => {
+        const response = await apiClient.get(
+            "/admin/dashboard/statistics"
+        );
+        return response.data;
+    },
+
     getPendingDonors: async () => {
         const response = await apiClient.get("/admin/donors/pending");
         return response.data;

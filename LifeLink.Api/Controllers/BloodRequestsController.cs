@@ -403,4 +403,57 @@ public class BloodRequestsController : ControllerBase
 
         return Ok(responses);
     }
+
+
+    [HttpDelete("responses/{responseId:int}")]
+    [Authorize(Policy = "DonorOnly")]
+    public async Task<IActionResult> WithdrawResponse(
+        int responseId,
+        CancellationToken cancellationToken)
+    {
+        var userIdValue = User.FindFirstValue("sub")
+                          ?? User.FindFirstValue(
+                              ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdValue, out var donorUserId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await _requestResponseService.WithdrawResponseAsync(
+                responseId,
+                donorUserId,
+                cancellationToken);
+
+            return Ok(new
+            {
+                responseId,
+                status = RequestResponseStatus.Withdrawn.ToString(),
+                message = "Your response has been withdrawn successfully."
+            });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new
+            {
+                message = exception.Message
+            });
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new
+            {
+                message = exception.Message
+            });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new
+            {
+                message = exception.Message
+            });
+        }
+    }
 }

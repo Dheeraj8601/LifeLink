@@ -41,6 +41,14 @@ const donorService = {
         const response = await apiClient.get('/blood-requests/my-responses')
         return response.data
     },
+
+    withdrawResponse: async (responseId) => {
+        const response = await apiClient.delete(
+            `/blood-requests/responses/${responseId}`
+        )
+
+        return response.data
+    },
 }
 
 export default donorService

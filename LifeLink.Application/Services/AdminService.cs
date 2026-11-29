@@ -38,4 +38,9 @@ public class AdminService : IAdminService
             rejectionReason,
             cancellationToken);
     }
+
+    public async Task<AdminDashboardStatisticsResponse> GetDashboardStatisticsAsync(CancellationToken cancellationToken = default)
+    {
+        return await _adminRepository.GetDashboardStatisticsAsync(cancellationToken);
+    }
 }

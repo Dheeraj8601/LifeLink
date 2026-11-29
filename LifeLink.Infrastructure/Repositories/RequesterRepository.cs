@@ -73,4 +73,5 @@ public class RequesterRepository : IRequesterRepository
                 c => c.Id == cityId,
                 cancellationToken);
     }
+
 }

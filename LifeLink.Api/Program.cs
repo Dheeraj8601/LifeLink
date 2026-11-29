@@ -195,6 +195,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<ICityRepository, CityRepository>();
 builder.Services.AddScoped<IRequesterRepository, RequesterRepository>();
 builder.Services.AddScoped<IAdminRepository, AdminRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 
 // --------------------------------------------------
 // 9. Register Application Services
@@ -208,6 +209,7 @@ builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IRequesterService, RequesterService>();
 builder.Services.AddScoped<INotificationService, SignalRNotificationService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<INotificationQueryService,NotificationQueryService>();
 
 // --------------------------------------------------
 // 10. Register Security Services

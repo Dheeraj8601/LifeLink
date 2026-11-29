@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+
+import { useCallback, useEffect, useState } from 'react'
 import donorService from '../services/donorService'
+import { useNotifications } from '../../notifications/context/NotificationContext'
 
 const responseStatusMap = {
   1: { label: 'Pending', className: 'bg-warning text-dark' },
@@ -25,29 +27,68 @@ function MyResponses() {
   const [responses, setResponses] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [withdrawingResponseId, setWithdrawingResponseId] = useState(null)
+  const [actionMessage, setActionMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+
+  const { responseStatusVersion } = useNotifications()
 
   const hasActiveCommitment = responses.some(
     response => response.responseStatus === 2
   )
 
-  useEffect(() => {
-    loadResponses()
-  }, [])
-
-  const loadResponses = async () => {
+  const loadResponses = useCallback(async (showLoading = true) => {
     try {
-      setLoading(true)
+      if (showLoading) {
+        setLoading(true)
+      }
+
       setError('')
 
       const data = await donorService.getMyResponses()
       setResponses(data)
     } catch (err) {
       setError(
-        err.response?.data?.message ||
-        'Failed to load your responses.'
+        err.message || 'Failed to load your responses.'
       )
     } finally {
-      setLoading(false)
+      if (showLoading) {
+        setLoading(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    loadResponses()
+  }, [loadResponses, responseStatusVersion])
+
+  const handleWithdrawResponse = async (response) => {
+    const confirmed = window.confirm(
+      'Are you sure you want to withdraw this response?'
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    setWithdrawingResponseId(response.responseId)
+    setActionMessage('')
+    setActionError('')
+
+    try {
+      await donorService.withdrawResponse(response.responseId)
+
+      await loadResponses(false)
+
+      setActionMessage(
+        'Your response has been withdrawn successfully.'
+      )
+    } catch (err) {
+      setActionError(
+        err.message || 'Failed to withdraw your response.'
+      )
+    } finally {
+      setWithdrawingResponseId(null)
     }
   }
 
@@ -68,7 +109,7 @@ function MyResponses() {
         {error}
         <button
           className="btn btn-sm btn-outline-danger ms-3"
-          onClick={loadResponses}
+          onClick={() => loadResponses()}
         >
           Retry
         </button>
@@ -91,7 +132,6 @@ function MyResponses() {
 
   return (
     <div>
-      {/* Header */}
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h4>My Responses</h4>
         <span className="badge bg-primary">
@@ -99,7 +139,18 @@ function MyResponses() {
         </span>
       </div>
 
-      {/* Active Commitment Alert */}
+      {actionMessage && (
+        <div className="alert alert-success">
+          {actionMessage}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="alert alert-danger">
+          {actionError}
+        </div>
+      )}
+
       {hasActiveCommitment && (
         <div className="alert alert-success mb-3">
           <strong>Active Donation Commitment</strong>
@@ -110,7 +161,6 @@ function MyResponses() {
         </div>
       )}
 
-      {/* Responses */}
       <div className="row g-3">
         {responses.map((response) => {
           const responseStatus =
@@ -124,6 +174,11 @@ function MyResponses() {
 
           const urgency =
             urgencyMap[response.urgency] || 'Unknown'
+
+          const isPending = response.responseStatus === 1
+
+          const isWithdrawing =
+            withdrawingResponseId === response.responseId
 
           return (
             <div
@@ -182,11 +237,26 @@ function MyResponses() {
                     </div>
                   </div>
 
-                  <div className="mt-3 pt-2 border-top">
+                  <div className="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <small className="text-muted">
                       Responded on:{' '}
                       {new Date(response.respondedAt).toLocaleString()}
                     </small>
+
+                    {isPending && (
+                      <button
+                        type="button"
+                        className="btn btn-outline-danger btn-sm"
+                        onClick={() =>
+                          handleWithdrawResponse(response)
+                        }
+                        disabled={withdrawingResponseId !== null}
+                      >
+                        {isWithdrawing
+                          ? 'Cancelling...'
+                          : 'Cancel Response'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
