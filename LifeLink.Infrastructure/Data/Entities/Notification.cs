@@ -22,4 +22,11 @@ public partial class Notification
     public virtual BloodRequest? BloodRequest { get; set; }
 
     public virtual User User { get; set; } = null!;
+
+    public string NotificationType { get; set; } = "General";
+
+    public int? ResponseId { get; set; }
+
+    public string? PayloadJson { get; set; }
+
 }

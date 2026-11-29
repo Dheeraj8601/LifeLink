@@ -103,4 +103,14 @@ public class AdminController : ControllerBase
             });
         }
     }
+
+    [HttpGet("dashboard/statistics")]
+    public async Task<IActionResult> GetDashboardStatistics(
+    CancellationToken cancellationToken)
+    {
+        var statistics = await _adminService.GetDashboardStatisticsAsync(
+            cancellationToken);
+
+        return Ok(statistics);
+    }
 }

@@ -197,16 +197,17 @@ function RequesterDashboard({
         }
     }
 
+
     const getResponseStatus = (status) => {
         if (typeof status === 'number') {
             switch (status) {
-                case 0:
-                    return 'Pending'
                 case 1:
-                    return 'Accepted'
+                    return 'Pending'
                 case 2:
-                    return 'Rejected'
+                    return 'Accepted'
                 case 3:
+                    return 'Rejected'
+                case 4:
                     return 'Withdrawn'
                 default:
                     return 'Unknown'
@@ -215,6 +216,7 @@ function RequesterDashboard({
 
         return String(status ?? 'Unknown')
     }
+
 
     return (
         <main className="requester-dashboard container py-5">
@@ -345,11 +347,10 @@ function RequesterDashboard({
                                         }
                                     >
                                         <div
-                                            className={`requester-request-card card ${
-                                                isHighlighted
+                                            className={`requester-request-card card ${isHighlighted
                                                     ? 'request-card-highlight'
                                                     : ''
-                                            }`}
+                                                }`}
                                         >
                                             <div className="card-body">
 
@@ -424,7 +425,7 @@ function RequesterDashboard({
                                                     }
                                                 >
                                                     {loadingResponses ===
-                                                    request.id
+                                                        request.id
                                                         ? 'Loading Responses...'
                                                         : visibleResponses[
                                                             request.id
@@ -437,194 +438,194 @@ function RequesterDashboard({
                                                 {visibleResponses[
                                                     request.id
                                                 ] && (
-                                                    <div className="donor-responses-section mt-4">
+                                                        <div className="donor-responses-section mt-4">
 
-                                                        <h5 className="fw-bold mb-3">
-                                                            Donor Responses
-                                                        </h5>
+                                                            <h5 className="fw-bold mb-3">
+                                                                Donor Responses
+                                                            </h5>
 
-                                                        {/* Loading */}
-                                                        {loadingResponses ===
-                                                            request.id && (
-                                                            <div className="alert alert-info">
-                                                                Loading donor responses...
-                                                            </div>
-                                                        )}
+                                                            {/* Loading */}
+                                                            {loadingResponses ===
+                                                                request.id && (
+                                                                    <div className="alert alert-info">
+                                                                        Loading donor responses...
+                                                                    </div>
+                                                                )}
 
-                                                        {/* Error */}
-                                                        {responseErrors[
-                                                            request.id
-                                                        ] && (
-                                                            <div className="alert alert-danger">
-                                                                {
-                                                                    responseErrors[
-                                                                        request.id
-                                                                    ]
-                                                                }
-                                                            </div>
-                                                        )}
-
-                                                        {/* No Responses */}
-                                                        {responses[
-                                                            request.id
-                                                        ]?.length === 0 &&
-                                                            loadingResponses !==
-                                                                request.id &&
-                                                            !responseErrors[
+                                                            {/* Error */}
+                                                            {responseErrors[
                                                                 request.id
                                                             ] && (
-                                                                <div className="alert alert-warning">
-                                                                    No donors have responded to this request yet.
-                                                                </div>
-                                                            )}
+                                                                    <div className="alert alert-danger">
+                                                                        {
+                                                                            responseErrors[
+                                                                            request.id
+                                                                            ]
+                                                                        }
+                                                                    </div>
+                                                                )}
 
-                                                        {/* Response List */}
-                                                        {responses[
-                                                            request.id
-                                                        ]?.length > 0 && (
-                                                            <div className="d-flex flex-column gap-2">
+                                                            {/* No Responses */}
+                                                            {responses[
+                                                                request.id
+                                                            ]?.length === 0 &&
+                                                                loadingResponses !==
+                                                                request.id &&
+                                                                !responseErrors[
+                                                                request.id
+                                                                ] && (
+                                                                    <div className="alert alert-warning">
+                                                                        No donors have responded to this request yet.
+                                                                    </div>
+                                                                )}
 
-                                                                {responses[
-                                                                    request.id
-                                                                ].map(response => (
-                                                                    <div
-                                                                        className="donor-response-card"
-                                                                        key={response.id}
-                                                                    >
-                                                                        <div className="d-flex justify-content-between align-items-center">
+                                                            {/* Response List */}
+                                                            {responses[
+                                                                request.id
+                                                            ]?.length > 0 && (
+                                                                    <div className="d-flex flex-column gap-2">
 
-                                                                            <div>
-                                                                                <strong>
-                                                                                    Donor #{response.donorId}
-                                                                                </strong>
+                                                                        {responses[
+                                                                            request.id
+                                                                        ].map(response => (
+                                                                            <div
+                                                                                className="donor-response-card"
+                                                                                key={response.id}
+                                                                            >
+                                                                                <div className="d-flex justify-content-between align-items-center">
 
-                                                                                <div className="text-muted small">
-                                                                                    Responded:{' '}
-                                                                                    {new Date(
-                                                                                        response.respondedAt
-                                                                                    ).toLocaleDateString()}
+                                                                                    <div>
+                                                                                        <strong>
+                                                                                            Donor #{response.donorId}
+                                                                                        </strong>
+
+                                                                                        <div className="text-muted small">
+                                                                                            Responded:{' '}
+                                                                                            {new Date(
+                                                                                                response.respondedAt
+                                                                                            ).toLocaleDateString()}
+                                                                                        </div>
+                                                                                    </div>
+
+                                                                                    <span className="badge bg-secondary">
+                                                                                        {getResponseStatus(
+                                                                                            response.status
+                                                                                        )}
+                                                                                    </span>
+
                                                                                 </div>
-                                                                            </div>
 
-                                                                            <span className="badge bg-secondary">
+                                                                                {/* Response Action Messages */}
+                                                                                {responseActionMessages[
+                                                                                    response.id
+                                                                                ] && (
+                                                                                        <div className="alert alert-success mt-2 mb-0">
+                                                                                            {
+                                                                                                responseActionMessages[
+                                                                                                response.id
+                                                                                                ]
+                                                                                            }
+                                                                                        </div>
+                                                                                    )}
+
+                                                                                {responseActionErrors[
+                                                                                    response.id
+                                                                                ] && (
+                                                                                        <div className="alert alert-danger mt-2 mb-0">
+                                                                                            {
+                                                                                                responseActionErrors[
+                                                                                                response.id
+                                                                                                ]
+                                                                                            }
+                                                                                        </div>
+                                                                                    )}
+
+                                                                                {/* Accept / Reject Pending Responses */}
                                                                                 {getResponseStatus(
                                                                                     response.status
-                                                                                )}
-                                                                            </span>
+                                                                                ).toLowerCase() ===
+                                                                                    'pending' && (
+                                                                                        <div className="row g-2 mt-2">
+                                                                                            <div className="col-6">
+                                                                                                <button
+                                                                                                    className="btn btn-success w-100"
+                                                                                                    onClick={() =>
+                                                                                                        handleResponseStatusUpdate(
+                                                                                                            request.id,
+                                                                                                            response.id,
+                                                                                                            'Accepted'
+                                                                                                        )
+                                                                                                    }
+                                                                                                    disabled={
+                                                                                                        updatingResponseId ===
+                                                                                                        response.id
+                                                                                                    }
+                                                                                                >
+                                                                                                    {updatingResponseId ===
+                                                                                                        response.id
+                                                                                                        ? 'Updating...'
+                                                                                                        : 'Accept'}
+                                                                                                </button>
+                                                                                            </div>
 
-                                                                        </div>
+                                                                                            <div className="col-6">
+                                                                                                <button
+                                                                                                    className="btn btn-outline-danger w-100"
+                                                                                                    onClick={() =>
+                                                                                                        handleResponseStatusUpdate(
+                                                                                                            request.id,
+                                                                                                            response.id,
+                                                                                                            'Rejected'
+                                                                                                        )
+                                                                                                    }
+                                                                                                    disabled={
+                                                                                                        updatingResponseId ===
+                                                                                                        response.id
+                                                                                                    }
+                                                                                                >
+                                                                                                    Reject
+                                                                                                </button>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    )}
 
-                                                                        {/* Response Action Messages */}
-                                                                        {responseActionMessages[
-                                                                            response.id
-                                                                        ] && (
-                                                                            <div className="alert alert-success mt-2 mb-0">
-                                                                                {
-                                                                                    responseActionMessages[
-                                                                                        response.id
-                                                                                    ]
-                                                                                }
                                                                             </div>
-                                                                        )}
-
-                                                                        {responseActionErrors[
-                                                                            response.id
-                                                                        ] && (
-                                                                            <div className="alert alert-danger mt-2 mb-0">
-                                                                                {
-                                                                                    responseActionErrors[
-                                                                                        response.id
-                                                                                    ]
-                                                                                }
-                                                                            </div>
-                                                                        )}
-
-                                                                        {/* Accept / Reject Pending Responses */}
-                                                                        {getResponseStatus(
-                                                                            response.status
-                                                                        ).toLowerCase() ===
-                                                                            'pending' && (
-                                                                            <div className="row g-2 mt-2">
-                                                                                <div className="col-6">
-                                                                                    <button
-                                                                                        className="btn btn-success w-100"
-                                                                                        onClick={() =>
-                                                                                            handleResponseStatusUpdate(
-                                                                                                request.id,
-                                                                                                response.id,
-                                                                                                'Accepted'
-                                                                                            )
-                                                                                        }
-                                                                                        disabled={
-                                                                                            updatingResponseId ===
-                                                                                            response.id
-                                                                                        }
-                                                                                    >
-                                                                                        {updatingResponseId ===
-                                                                                        response.id
-                                                                                            ? 'Updating...'
-                                                                                            : 'Accept'}
-                                                                                    </button>
-                                                                                </div>
-
-                                                                                <div className="col-6">
-                                                                                    <button
-                                                                                        className="btn btn-outline-danger w-100"
-                                                                                        onClick={() =>
-                                                                                            handleResponseStatusUpdate(
-                                                                                                request.id,
-                                                                                                response.id,
-                                                                                                'Rejected'
-                                                                                            )
-                                                                                        }
-                                                                                        disabled={
-                                                                                            updatingResponseId ===
-                                                                                            response.id
-                                                                                        }
-                                                                                    >
-                                                                                        Reject
-                                                                                    </button>
-                                                                                </div>
-                                                                            </div>
-                                                                        )}
+                                                                        ))}
 
                                                                     </div>
-                                                                ))}
+                                                                )}
 
-                                                            </div>
-                                                        )}
-
-                                                    </div>
-                                                )}
+                                                        </div>
+                                                    )}
 
                                                 {/* Find Nearby Donors */}
                                                 {request.status?.toLowerCase() ===
                                                     'open' && (
-                                                    <button
-                                                        className="btn btn-outline-danger w-100 mt-3"
-                                                        onClick={() =>
-                                                            loadNearbyDonors(
+                                                        <button
+                                                            className="btn btn-outline-danger w-100 mt-3"
+                                                            onClick={() =>
+                                                                loadNearbyDonors(
+                                                                    request.id
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                loadingDonors ===
                                                                 request.id
-                                                            )
-                                                        }
-                                                        disabled={
-                                                            loadingDonors ===
-                                                            request.id
-                                                        }
-                                                    >
-                                                        {loadingDonors ===
-                                                        request.id
-                                                            ? 'Finding Donors...'
-                                                            : 'Find Nearby Donors'}
-                                                    </button>
-                                                )}
+                                                            }
+                                                        >
+                                                            {loadingDonors ===
+                                                                request.id
+                                                                ? 'Finding Donors...'
+                                                                : 'Find Nearby Donors'}
+                                                        </button>
+                                                    )}
 
                                                 {/* Nearby Donor Errors */}
                                                 {donorErrors[request.id] && (
                                                     <div className="alert alert-danger mt-3">
                                                         {
                                                             donorErrors[
-                                                                request.id
+                                                            request.id
                                                             ]
                                                         }
                                                     </div>
@@ -652,46 +653,46 @@ function RequesterDashboard({
                                                             request.id
                                                         ].items.length ===
                                                             0 && (
-                                                            <div className="alert alert-warning mb-0">
-                                                                No eligible donors found within the selected radius.
-                                                            </div>
-                                                        )}
+                                                                <div className="alert alert-warning mb-0">
+                                                                    No eligible donors found within the selected radius.
+                                                                </div>
+                                                            )}
 
                                                         {/* Donor List */}
                                                         {nearbyDonors[
                                                             request.id
                                                         ].items.length > 0 && (
-                                                            <div className="d-flex flex-column gap-2">
+                                                                <div className="d-flex flex-column gap-2">
 
-                                                                {nearbyDonors[
-                                                                    request.id
-                                                                ].items.map(donor => (
-                                                                    <div
-                                                                        className="nearby-donor-card"
-                                                                        key={donor.donorId}
-                                                                    >
-                                                                        <div className="d-flex justify-content-between align-items-center">
+                                                                    {nearbyDonors[
+                                                                        request.id
+                                                                    ].items.map(donor => (
+                                                                        <div
+                                                                            className="nearby-donor-card"
+                                                                            key={donor.donorId}
+                                                                        >
+                                                                            <div className="d-flex justify-content-between align-items-center">
 
-                                                                            <div>
-                                                                                <strong>
-                                                                                    Donor #{donor.donorId}
-                                                                                </strong>
+                                                                                <div>
+                                                                                    <strong>
+                                                                                        Donor #{donor.donorId}
+                                                                                    </strong>
 
-                                                                                <div className="text-muted small">
-                                                                                    Blood Group: {donor.bloodGroup}
+                                                                                    <div className="text-muted small">
+                                                                                        Blood Group: {donor.bloodGroup}
+                                                                                    </div>
                                                                                 </div>
+
+                                                                                <span className="nearby-donor-distance">
+                                                                                    {donor.distanceKm} km
+                                                                                </span>
+
                                                                             </div>
-
-                                                                            <span className="nearby-donor-distance">
-                                                                                {donor.distanceKm} km
-                                                                            </span>
-
                                                                         </div>
-                                                                    </div>
-                                                                ))}
+                                                                    ))}
 
-                                                            </div>
-                                                        )}
+                                                                </div>
+                                                            )}
                                                     </div>
                                                 )}
 

@@ -20,6 +20,7 @@ public class RequestResponse
         RespondedAt = DateTime.UtcNow;
     }
 
+
     public void UpdateStatus(RequestResponseStatus newStatus)
     {
         bool isValidTransition = Status switch
@@ -29,9 +30,10 @@ public class RequestResponse
                     or RequestResponseStatus.Rejected
                     or RequestResponseStatus.Withdrawn,
 
-            RequestResponseStatus.Accepted =>
-                newStatus == RequestResponseStatus.Withdrawn,
+            // Accepted responses cannot be withdrawn.
+            RequestResponseStatus.Accepted => false,
 
+            // Rejected and Withdrawn responses are terminal.
             _ => false
         };
 

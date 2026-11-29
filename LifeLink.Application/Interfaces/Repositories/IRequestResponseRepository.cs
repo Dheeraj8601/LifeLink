@@ -57,4 +57,17 @@ public interface IRequestResponseRepository
     Task<string?> GetDonorBloodGroupByProfileIdAsync(
         int donorProfileId,
         CancellationToken cancellationToken = default);
+
+    Task<bool> IsDonorEligibleForAcceptanceAsync(
+        int donorProfileId,
+        CancellationToken cancellationToken = default);
+
+    Task<int?> GetUserIdByDonorProfileIdAsync(
+        int donorProfileId,
+        CancellationToken cancellationToken = default);
+
+    Task<RequestResponse?> GetByIdForDonorAsync(
+        int responseId,
+        int donorUserId,
+        CancellationToken cancellationToken = default);
 }

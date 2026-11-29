@@ -25,4 +25,9 @@ public interface IRequestResponseService
     Task<List<DonorResponseResult>> GetResponsesForDonorAsync(
         int donorId,
         CancellationToken cancellationToken = default);
+
+    Task WithdrawResponseAsync(
+        int responseId,
+        int donorUserId,
+        CancellationToken cancellationToken = default);
 }

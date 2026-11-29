@@ -135,6 +135,15 @@ public partial class LifeLinkDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Notifications_Users");
+
+
+            entity.Property(e => e.NotificationType)
+                .HasMaxLength(50)
+                .HasDefaultValue("General");
+
+            entity.Property(e => e.PayloadJson)
+                .HasColumnType("nvarchar(max)");
+
         });
 
         modelBuilder.Entity<RequestResponse>(entity =>
