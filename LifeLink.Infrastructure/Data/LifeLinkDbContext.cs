@@ -17,6 +17,7 @@ public partial class LifeLinkDbContext : DbContext
     public virtual DbSet<BloodRequest> BloodRequests { get; set; }
 
     public virtual DbSet<City> Cities { get; set; }
+    public virtual DbSet<DonorInvitation> DonorInvitations { get; set; }
 
     public virtual DbSet<DonorProfile> DonorProfiles { get; set; }
 
@@ -86,6 +87,46 @@ public partial class LifeLinkDbContext : DbContext
 
             entity.Property(e => e.Name).HasMaxLength(100);
             entity.Property(e => e.State).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<DonorInvitation>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+
+            entity.ToTable("DonorInvitations");
+
+            entity.HasIndex(
+                e => new { e.BloodRequestId, e.Status },
+                "IX_DonorInvitations_BloodRequestId_Status");
+
+            entity.HasIndex(
+                e => new { e.DonorProfileId, e.Status },
+                "IX_DonorInvitations_DonorProfileId_Status");
+
+            entity.HasIndex(
+                e => new { e.BloodRequestId, e.DonorProfileId },
+                "UQ_DonorInvitations_Request_Donor")
+                .IsUnique();
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasDefaultValue("Pending");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne<BloodRequest>()
+                .WithMany()
+                .HasForeignKey(e => e.BloodRequestId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_DonorInvitations_BloodRequests");
+
+            entity.HasOne<DonorProfile>()
+                .WithMany()
+                .HasForeignKey(e => e.DonorProfileId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_DonorInvitations_DonorProfiles");
         });
 
         modelBuilder.Entity<DonorProfile>(entity =>

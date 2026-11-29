@@ -35,19 +35,19 @@ public class RequestResponseTests
     }
 
     [Fact]
-    public void UpdateStatus_FromAcceptedToWithdrawn_IsAllowed()
+    public void UpdateStatus_FromAcceptedToWithdrawn_ThrowsInvalidOperationException()
     {
         // Arrange
-        var response = new RequestResponse();
-        response.UpdateStatus(RequestResponseStatus.Accepted);
+        var response = RequestResponse.Reconstitute(
+            id: 1,
+            bloodRequestId: 1,
+            donorId: 1,
+            status: RequestResponseStatus.Accepted,
+            respondedAt: DateTime.UtcNow);
 
-        // Act
-        response.UpdateStatus(RequestResponseStatus.Withdrawn);
-
-        // Assert
-        Assert.Equal(
-            RequestResponseStatus.Withdrawn,
-            response.Status);
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(
+            () => response.UpdateStatus(RequestResponseStatus.Withdrawn));
     }
 
     [Theory]

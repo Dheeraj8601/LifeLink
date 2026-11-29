@@ -1,24 +1,30 @@
 
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+
 import Navbar from '../../../components/layout/Navbar'
 import Footer from '../../../components/layout/Footer'
+
 import { useAuth } from '../../authentication/context/AuthContext'
+
 import DashboardCard from '../components/DashboardCard'
-import { useEffect, useState } from 'react'
-import donorService from '../services/donorService'
-import './DashboardPage.css'
-import bloodRequestService from '../../bloodRequests/services/bloodRequestService'
 import RequesterDashboard from '../components/RequesterDashboard'
 import DonorOpenRequests from '../components/DonorOpenRequests'
 import MyResponses from '../components/MyResponses'
-import notificationService from '../../../core/signalr/notificationService'
-import { useLocation } from 'react-router-dom'
+import RequesterInvitations from '../components/RequesterInvitations'
+import DonorInvitations from '../components/DonorInvitations'
+
+import donorService from '../services/donorService'
+import bloodRequestService from '../../bloodRequests/services/bloodRequestService'
+
 import AdminDashboard from '../../admin/pages/AdminDashboard'
+
+import './DashboardPage.css'
 
 function DashboardPage() {
     const { user } = useAuth()
     const location = useLocation()
 
-    // Request ID received when navigating from a notification
     const highlightRequestId =
         location.state?.highlightRequestId
 
@@ -39,7 +45,7 @@ function DashboardPage() {
     const [isUpdatingAvailability, setIsUpdatingAvailability] = useState(false)
     const [availabilityError, setAvailabilityError] = useState(null)
 
-    // Fetch donor profile when dashboard loads
+    // Load donor profile.
     useEffect(() => {
         if (!isDonor) {
             setIsLoadingProfile(false)
@@ -62,7 +68,7 @@ function DashboardPage() {
         fetchDonorProfile()
     }, [isDonor])
 
-    // Fetch blood requests when the dashboard belongs to a requester
+    // Load requester blood requests.
     useEffect(() => {
         if (!isRequester) {
             setIsLoadingRequests(false)
@@ -87,33 +93,7 @@ function DashboardPage() {
         fetchBloodRequests()
     }, [isRequester])
 
-    // Listen for real-time notifications for requester
-    useEffect(() => {
-        if (!isRequester) {
-            return
-        }
-
-        const handleNewBloodRequestResponse = (notification) => {
-            console.log(
-                '🔔 New blood request response received:',
-                notification
-            )
-        }
-
-        notificationService.on(
-            'NewBloodRequestResponse',
-            handleNewBloodRequestResponse
-        )
-
-        return () => {
-            notificationService.off(
-                'NewBloodRequestResponse',
-                handleNewBloodRequestResponse
-            )
-        }
-    }, [isRequester])
-
-    // Update donor availability
+    // Update donor availability.
     const handleAvailabilityChange = async (newAvailability) => {
         if (
             !donorProfile ||
@@ -141,7 +121,6 @@ function DashboardPage() {
         }
     }
 
-    // Admin dashboard
     if (isAdmin) {
         return <AdminDashboard />
     }
@@ -151,16 +130,24 @@ function DashboardPage() {
             <Navbar />
 
             {isRequester ? (
-                <RequesterDashboard
-                    bloodRequests={bloodRequests}
-                    isLoading={isLoadingRequests}
-                    error={requestsError}
-                    highlightRequestId={highlightRequestId}
-                />
+                <>
+                    <RequesterDashboard
+                        bloodRequests={bloodRequests}
+                        isLoading={isLoadingRequests}
+                        error={requestsError}
+                        highlightRequestId={highlightRequestId}
+                    />
+
+                    {!isLoadingRequests && !requestsError && (
+                        <div className="container pb-5">
+                            <RequesterInvitations
+                                bloodRequests={bloodRequests}
+                            />
+                        </div>
+                    )}
+                </>
             ) : (
                 <main className="dashboard-container container py-5">
-
-                    {/* Dashboard Header */}
                     <div className="dashboard-header">
                         <div className="dashboard-welcome">
                             <h1>
@@ -172,7 +159,6 @@ function DashboardPage() {
                             </p>
                         </div>
 
-                        {/* Availability Toggle */}
                         <div className="availability-control">
                             <span className="availability-label">
                                 Donor Status:
@@ -203,7 +189,6 @@ function DashboardPage() {
                                     aria-pressed={donorProfile?.isAvailable}
                                 >
                                     <span>Available</span>
-
                                     <span className="status-indicator available-indicator" />
                                 </button>
 
@@ -230,39 +215,32 @@ function DashboardPage() {
                                     }
                                 >
                                     <span>Unavailable</span>
-
                                     <span className="status-indicator unavailable-indicator" />
                                 </button>
                             </div>
                         </div>
                     </div>
 
-                    {/* Loading State */}
                     {isLoadingProfile && (
                         <div className="alert alert-info">
                             Loading your donor profile...
                         </div>
                     )}
 
-                    {/* Profile Error */}
                     {profileError && (
                         <div className="alert alert-danger" role="alert">
                             {profileError}
                         </div>
                     )}
 
-                    {/* Availability Update Error */}
                     {availabilityError && (
                         <div className="alert alert-danger" role="alert">
                             {availabilityError}
                         </div>
                     )}
 
-                    {/* Dashboard Cards */}
                     {!isLoadingProfile && donorProfile && (
                         <div className="row g-4 dashboard-cards">
-
-                            {/* Blood Group */}
                             <div className="col-md-4">
                                 <DashboardCard
                                     title="Blood Group"
@@ -272,7 +250,6 @@ function DashboardPage() {
                                 />
                             </div>
 
-                            {/* Location */}
                             <div className="col-md-4">
                                 <DashboardCard
                                     title="Location"
@@ -286,7 +263,6 @@ function DashboardPage() {
                                 />
                             </div>
 
-                            {/* Availability */}
                             <div className="col-md-4">
                                 <DashboardCard
                                     title="Availability"
@@ -303,18 +279,18 @@ function DashboardPage() {
                                     description="Donor availability status"
                                 />
                             </div>
-
                         </div>
                     )}
 
-                    {/* Open Blood Requests */}
+                    {/* Invitations received from requesters */}
+                    <DonorInvitations />
+
+                    {/* Existing donor features */}
                     <DonorOpenRequests />
 
-                    {/* Donor Response History */}
                     <section className="mt-5">
                         <MyResponses />
                     </section>
-
                 </main>
             )}
 
