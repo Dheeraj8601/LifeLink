@@ -74,6 +74,9 @@ public class SignalRNotificationService : INotificationService
             "ResponseAccepted" => "Response accepted",
             "ResponseRejected" => "Response rejected",
             "NearbyBloodRequest" => "Nearby blood request",
+            "DonorInvitationReceived" => "Personal donor invitation",
+            "DonorInvitationResponded" => "Donor invitation response",
+            "DonorInvitationCancelled" => "Donor invitation cancelled",
             _ => "New notification"
         };
     }
@@ -93,6 +96,15 @@ public class SignalRNotificationService : INotificationService
 
             "NearbyBloodRequest" =>
                 "A nearby blood request matches your donor profile.",
+
+            "DonorInvitationReceived" =>
+                "You have received a personal blood donation invitation.",
+
+            "DonorInvitationResponded" =>
+                "A donor has responded to your personal invitation.",
+
+            "DonorInvitationCancelled" =>
+                "A personal donation invitation has been cancelled.",
 
             _ => "You have received a new notification."
         };

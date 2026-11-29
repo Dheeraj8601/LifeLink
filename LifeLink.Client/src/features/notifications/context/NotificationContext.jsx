@@ -13,7 +13,6 @@ import notificationApiService from '../services/notificationApiService'
 
 const NotificationContext = createContext(null)
 
-// Convert a persisted API notification into the frontend format.
 const mapNotification = (notification) => {
     let payload = {}
 
@@ -44,13 +43,19 @@ const mapNotification = (notification) => {
     }
 }
 
+const invitationEvents = [
+    'DonorInvitationReceived',
+    'DonorInvitationResponded',
+    'DonorInvitationCancelled',
+]
+
 export const NotificationProvider = ({ children }) => {
     const [notifications, setNotifications] = useState([])
     const [responseStatusVersion, setResponseStatusVersion] = useState(0)
+    const [invitationVersion, setInvitationVersion] = useState(0)
 
     const { isAuthenticated } = useAuth()
 
-    // Load persisted notifications from SQL Server.
     const refreshNotifications = useCallback(async () => {
         const data =
             await notificationApiService.getMyNotifications()
@@ -58,7 +63,6 @@ export const NotificationProvider = ({ children }) => {
         setNotifications(data.map(mapNotification))
     }, [])
 
-    // Fallback for an event whose persisted notification cannot be loaded.
     const addNotification = useCallback((notification) => {
         const newNotification = {
             id: `temp-${crypto.randomUUID()}`,
@@ -73,7 +77,6 @@ export const NotificationProvider = ({ children }) => {
         ])
     }, [])
 
-    // Mark one notification as read in the database.
     const markAsRead = useCallback(async (notificationId) => {
         const notification = notifications.find(
             item => item.id === notificationId
@@ -83,7 +86,6 @@ export const NotificationProvider = ({ children }) => {
             return
         }
 
-        // Temporary notifications have not been persisted yet.
         if (
             typeof notificationId === 'string' &&
             notificationId.startsWith('temp-')
@@ -109,7 +111,6 @@ export const NotificationProvider = ({ children }) => {
         )
     }, [notifications])
 
-    // Mark all persisted notifications as read.
     const markAllAsRead = useCallback(async () => {
         await notificationApiService.markAllAsRead()
 
@@ -121,11 +122,11 @@ export const NotificationProvider = ({ children }) => {
         )
     }, [])
 
-    // Load notifications when authentication becomes available.
     useEffect(() => {
         if (!isAuthenticated) {
             setNotifications([])
             setResponseStatusVersion(0)
+            setInvitationVersion(0)
             return
         }
 
@@ -137,7 +138,6 @@ export const NotificationProvider = ({ children }) => {
         })
     }, [isAuthenticated, refreshNotifications])
 
-    // Listen for real-time SignalR notifications.
     useEffect(() => {
         if (!isAuthenticated) {
             return
@@ -153,8 +153,6 @@ export const NotificationProvider = ({ children }) => {
             )
 
             try {
-                // The backend persists the notification before
-                // sending the SignalR event.
                 await refreshNotifications()
             } catch (error) {
                 console.error(
@@ -162,7 +160,6 @@ export const NotificationProvider = ({ children }) => {
                     error
                 )
 
-                // Keep the real-time notification visible as a fallback.
                 addNotification({
                     type: eventName,
                     title: getNotificationTitle(eventName),
@@ -179,7 +176,6 @@ export const NotificationProvider = ({ children }) => {
                 })
             }
 
-            // Refresh donor response data when its status changes.
             if (
                 eventName === 'ResponseAccepted' ||
                 eventName === 'ResponseRejected' ||
@@ -187,91 +183,70 @@ export const NotificationProvider = ({ children }) => {
             ) {
                 setResponseStatusVersion(previous => previous + 1)
             }
+
+            if (invitationEvents.includes(eventName)) {
+                setInvitationVersion(previous => previous + 1)
+            }
         }
 
-        // SignalR event handlers.
-        const handleNewBloodRequestResponse = payload =>
-            handleIncomingNotification(
-                'NewBloodRequestResponse',
-                payload
-            )
+        const eventHandlers = {
+            NewBloodRequestResponse: payload =>
+                handleIncomingNotification(
+                    'NewBloodRequestResponse',
+                    payload
+                ),
 
-        const handleResponseAccepted = payload =>
-            handleIncomingNotification(
-                'ResponseAccepted',
-                payload
-            )
+            ResponseAccepted: payload =>
+                handleIncomingNotification(
+                    'ResponseAccepted',
+                    payload
+                ),
 
-        const handleResponseRejected = payload =>
-            handleIncomingNotification(
-                'ResponseRejected',
-                payload
-            )
+            ResponseRejected: payload =>
+                handleIncomingNotification(
+                    'ResponseRejected',
+                    payload
+                ),
 
-        const handleResponseWithdrawn = payload =>
-            handleIncomingNotification(
-                'ResponseWithdrawn',
-                payload
-            )
+            ResponseWithdrawn: payload =>
+                handleIncomingNotification(
+                    'ResponseWithdrawn',
+                    payload
+                ),
 
-        const handleNearbyBloodRequest = payload =>
-            handleIncomingNotification(
-                'NearbyBloodRequest',
-                payload
-            )
+            NearbyBloodRequest: payload =>
+                handleIncomingNotification(
+                    'NearbyBloodRequest',
+                    payload
+                ),
 
-        // Register SignalR handlers.
-        notificationService.on(
-            'NewBloodRequestResponse',
-            handleNewBloodRequestResponse
-        )
+            DonorInvitationReceived: payload =>
+                handleIncomingNotification(
+                    'DonorInvitationReceived',
+                    payload
+                ),
 
-        notificationService.on(
-            'ResponseAccepted',
-            handleResponseAccepted
-        )
+            DonorInvitationResponded: payload =>
+                handleIncomingNotification(
+                    'DonorInvitationResponded',
+                    payload
+                ),
 
-        notificationService.on(
-            'ResponseRejected',
-            handleResponseRejected
-        )
+            DonorInvitationCancelled: payload =>
+                handleIncomingNotification(
+                    'DonorInvitationCancelled',
+                    payload
+                ),
+        }
 
-        notificationService.on(
-            'ResponseWithdrawn',
-            handleResponseWithdrawn
-        )
+        Object.entries(eventHandlers).forEach(([eventName, handler]) => {
+            notificationService.on(eventName, handler)
+        })
 
-        notificationService.on(
-            'NearbyBloodRequest',
-            handleNearbyBloodRequest
-        )
-
-        // Remove all handlers when the component unmounts.
         return () => {
-            notificationService.off(
-                'NewBloodRequestResponse',
-                handleNewBloodRequestResponse
-            )
-
-            notificationService.off(
-                'ResponseAccepted',
-                handleResponseAccepted
-            )
-
-            notificationService.off(
-                'ResponseRejected',
-                handleResponseRejected
-            )
-
-            notificationService.off(
-                'ResponseWithdrawn',
-                handleResponseWithdrawn
-            )
-
-            notificationService.off(
-                'NearbyBloodRequest',
-                handleNearbyBloodRequest
-            )
+            Object.entries(eventHandlers).forEach(([eventName, handler]) => {
+                notificationService.off(eventName, handler)
+            })
         }
     }, [
         isAuthenticated,
@@ -287,6 +262,7 @@ export const NotificationProvider = ({ children }) => {
         notifications,
         unreadCount,
         responseStatusVersion,
+        invitationVersion,
         refreshNotifications,
         addNotification,
         markAsRead,
@@ -300,7 +276,6 @@ export const NotificationProvider = ({ children }) => {
     )
 }
 
-// Notification titles.
 const getNotificationTitle = (eventName) => {
     const titles = {
         NewBloodRequestResponse: 'New donor response',
@@ -308,6 +283,9 @@ const getNotificationTitle = (eventName) => {
         ResponseRejected: 'Response rejected',
         ResponseWithdrawn: 'Donor withdrew response',
         NearbyBloodRequest: 'Nearby blood request',
+        DonorInvitationReceived: 'New blood donation invitation',
+        DonorInvitationResponded: 'Donor invitation response',
+        DonorInvitationCancelled: 'Donor invitation cancelled',
     }
 
     return titles[eventName] ?? 'New notification'

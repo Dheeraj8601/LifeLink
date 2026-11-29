@@ -464,4 +464,59 @@ public class DonorRepository : IDonorRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<Donor?> GetEligibleDonorForInvitationAsync(
+    int donorProfileId,
+    string recipientBloodGroup,
+    double hospitalLatitude,
+    double hospitalLongitude,
+    double radiusKm,
+    CancellationToken cancellationToken = default)
+    {
+        if (donorProfileId <= 0)
+            throw new ArgumentException("Invalid donor profile ID.");
+
+        var compatibleBloodGroups =
+            BloodGroupCompatibility.GetCompatibleDonorBloodGroups(
+                recipientBloodGroup);
+
+        var hospitalLocation = new Point(
+            hospitalLongitude,
+            hospitalLatitude)
+        {
+            SRID = 4326
+        };
+
+        var donor = await _context.DonorProfiles
+            .AsNoTracking()
+            .Include(d => d.City)
+            .Include(d => d.User)
+            .Where(d =>
+                d.Id == donorProfileId &&
+                d.IsAvailable &&
+                d.IsVerified &&
+                d.User.IsActive &&
+                d.User.Role == "Donor" &&
+                compatibleBloodGroups.Contains(d.BloodGroup) &&
+                d.Location != null &&
+                d.Location.Distance(hospitalLocation) <= radiusKm * 1000)
+            .Select(d => new Donor
+            {
+                Id = d.Id,
+                UserId = d.UserId,
+                CityId = d.CityId,
+                BloodGroup = d.BloodGroup,
+                Latitude = d.Latitude,
+                Longitude = d.Longitude,
+                IsAvailable = d.IsAvailable,
+                IsVerified = d.IsVerified,
+                LastDonationDate = d.LastDonationDate,
+                CreatedAt = d.CreatedAt,
+                CityName = d.City.Name,
+                CityState = d.City.State
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return donor;
+    }
+
 }

@@ -60,4 +60,12 @@ public interface IDonorRepository
             double radiusKm,
             CancellationToken cancellationToken = default);
 
+    Task<Donor?> GetEligibleDonorForInvitationAsync(
+    int donorProfileId,
+    string recipientBloodGroup,
+    double hospitalLatitude,
+    double hospitalLongitude,
+    double radiusKm,
+    CancellationToken cancellationToken = default);
+
 }
