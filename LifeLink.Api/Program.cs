@@ -139,6 +139,10 @@ builder.Services.Configure<BloodRequestExpirationOptions>(
     builder.Configuration.GetSection(
         BloodRequestExpirationOptions.SectionName));
 
+builder.Services.Configure<PasswordResetOptions>(
+    builder.Configuration.GetSection(
+        PasswordResetOptions.SectionName));
+
 // --------------------------------------------------
 // 6. Configure Authentication
 // --------------------------------------------------

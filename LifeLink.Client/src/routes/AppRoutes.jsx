@@ -1,6 +1,6 @@
-
 import { Routes, Route } from 'react-router-dom'
-
+import ForgotPasswordPage from '../features/authentication/pages/ForgotPasswordPage'
+import ResetPasswordPage from '../features/authentication/pages/ResetPasswordPage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
 import AdminDashboard from '../features/admin/pages/AdminDashboard'
 import HomePage from '../features/home/pages/HomePage'
@@ -21,6 +21,15 @@ function AppRoutes() {
             <Route element={<GuestRoute />}>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route
+                    path="/forgot-password"
+                    element={<ForgotPasswordPage />}
+                />
+
+                <Route
+                    path="/reset-password"
+                    element={<ResetPasswordPage />}
+                />
             </Route>
 
             {/* Donor and Requester dashboard */}

@@ -171,4 +171,48 @@ public class AuthController : ControllerBase
             });
         }
     }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPassword(
+    [FromBody] ForgotPasswordRequest request,
+    CancellationToken cancellationToken)
+    {
+        await _authService.RequestPasswordResetAsync(
+            request.Email,
+            cancellationToken);
+
+        return Ok(new
+        {
+            message = "If an account exists with that email address, " +
+                      "a password reset link has been sent."
+        });
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var success = await _authService.ResetPasswordAsync(
+            request.Token,
+            request.NewPassword,
+            cancellationToken);
+
+        if (!success)
+        {
+            return BadRequest(new
+            {
+                message = "The password reset link is invalid or has expired. " +
+                          "Please request a new one."
+            });
+        }
+
+        return Ok(new
+        {
+            message = "Your password has been reset successfully. " +
+                      "Please log in with your new password."
+        });
+    }
 }

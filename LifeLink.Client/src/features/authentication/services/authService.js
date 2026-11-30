@@ -28,6 +28,21 @@ const authService = {
     )
     return response.data
   },
+
+  forgotPassword: async (email) => {
+    const response = await apiClient.post('/Auth/forgot-password', {
+      email,
+    })
+    return response.data
+  },
+
+  resetPassword: async (token, newPassword) => {
+    const response = await apiClient.post('/Auth/reset-password', {
+      token,
+      newPassword,
+    })
+    return response.data
+  },
 }
 
 export default authService

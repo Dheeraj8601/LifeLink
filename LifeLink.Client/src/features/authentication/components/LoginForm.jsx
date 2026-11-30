@@ -80,6 +80,15 @@ function LoginForm() {
                     required
                 />
 
+                <div className="text-end mb-3">
+                    <Link
+                        to="/forgot-password"
+                        className="text-danger text-decoration-none fw-semibold"
+                    >
+                        Forgot Password?
+                    </Link>
+                </div>
+
                 <button
                     type="submit"
                     className="btn btn-danger w-100"
