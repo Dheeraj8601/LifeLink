@@ -247,6 +247,7 @@ public class BloodRequestServiceTests
             Urgency = RequestUrgency.Critical,
             Status = BloodRequestStatus.Open,
             CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(2),
             Description = "Emergency blood requirement"
         };
 
@@ -481,7 +482,8 @@ public class BloodRequestServiceTests
             UnitsRequired = 2,
             Urgency = RequestUrgency.Critical,
             Status = BloodRequestStatus.Open,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(2)
         };
 
         _repositoryMock

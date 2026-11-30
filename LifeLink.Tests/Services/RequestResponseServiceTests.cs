@@ -50,6 +50,8 @@ public class RequestResponseServiceTests
 
     private static BloodRequest CreateOpenRequest()
     {
+        var now = DateTime.UtcNow;
+
         return new BloodRequest
         {
             Id = 101,
@@ -61,7 +63,8 @@ public class RequestResponseServiceTests
             UnitsRequired = 2,
             Urgency = RequestUrgency.Critical,
             Status = BloodRequestStatus.Open,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(2)
         };
     }
 
@@ -485,43 +488,74 @@ public class RequestResponseServiceTests
     }
 
     [Fact]
-    public async Task UpdateResponseStatusAsync_AcceptEnoughDonors_FulfillsRequest()
+    public async Task UpdateResponseStatusAsync_AcceptEnoughDonors_DoesNotFulfillRequestUntilDonationConfirmation()
     {
+        // Arrange
         var response = RequestResponse.Reconstitute(
-            201, 101, 5, RequestResponseStatus.Pending, DateTime.UtcNow);
+            201,
+            101,
+            5,
+            RequestResponseStatus.Pending,
+            DateTime.UtcNow);
 
         var request = CreateOpenRequest();
 
         SetupBloodRequest(request);
 
         _responseRepositoryMock
-            .SetupSequence(r => r.GetByIdAsync(201, It.IsAny<CancellationToken>()))
+            .SetupSequence(r => r.GetByIdAsync(
+                201,
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(response)
             .ReturnsAsync(response);
 
         _responseRepositoryMock
             .Setup(r => r.GetDonorBloodGroupByProfileIdAsync(
-                5, It.IsAny<CancellationToken>()))
+                5,
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync("O+");
 
         _responseRepositoryMock
             .Setup(r => r.HasOtherActiveCommitmentAsync(
-                5, 201, It.IsAny<CancellationToken>()))
+                5,
+                201,
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         _responseRepositoryMock
             .Setup(r => r.GetAcceptedResponseCountAsync(
-                101, It.IsAny<CancellationToken>()))
+                101,
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(2);
 
+        // Act
         await _service.UpdateResponseStatusAsync(
-            201, 20, RequestResponseStatus.Accepted);
+            201,
+            20,
+            RequestResponseStatus.Accepted);
 
-        Assert.Equal(RequestResponseStatus.Accepted, response.Status);
-        Assert.Equal(BloodRequestStatus.Fulfilled, request.Status);
+        // Assert
+        Assert.Equal(
+            RequestResponseStatus.Accepted,
+            response.Status);
 
-        _responseRepositoryMock.Verify(r => r.LockDonorForCommitmentAsync(
-            5, It.IsAny<CancellationToken>()), Times.Once);
+        // Accepted responses do not mean donations are completed.
+        Assert.Equal(
+            BloodRequestStatus.Open,
+            request.Status);
+
+        _responseRepositoryMock.Verify(
+            r => r.UpdateAsync(
+                response,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // Request status must not be updated by this service.
+        _bloodRequestRepositoryMock.Verify(
+            r => r.UpdateAsync(
+                It.IsAny<BloodRequest>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     #endregion

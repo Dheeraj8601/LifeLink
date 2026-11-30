@@ -22,6 +22,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
 using System.Text;
+using LifeLink.Api.Health;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,6 +35,28 @@ builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
+
+// --------------------------------------------------
+// Application Caching
+// --------------------------------------------------
+
+builder.Services.AddMemoryCache();
+
+builder.Services.AddSingleton<DonorCacheVersion>();
+
+// --------------------------------------------------
+// Health Checks
+// --------------------------------------------------
+
+builder.Services
+    .AddHealthChecks()
+    .AddCheck(
+        "self",
+        () => HealthCheckResult.Healthy("LifeLink API is running."),
+        tags: new[] { "live" })
+    .AddCheck<SqlServerHealthCheck>(
+        "sql-server",
+        tags: new[] { "ready" });
 
 // --------------------------------------------------
 // 2. Configure CORS
@@ -418,5 +442,11 @@ app.UseHangfireDashboard(
 app.MapControllers();
 
 app.MapHub<NotificationHub>("/hubs/notifications");
+
+// --------------------------------------------------
+// Health Check Endpoints
+// --------------------------------------------------
+
+app.MapLifeLinkHealthChecks();
 
 app.Run();
