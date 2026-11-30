@@ -1,11 +1,13 @@
-﻿
+﻿using System.Security.Claims;
 using LifeLink.Api.DTOs.Donors;
 using LifeLink.Application.DTOs.Donors;
 using LifeLink.Application.Exceptions;
 using LifeLink.Application.Interfaces.Services;
-using Microsoft.AspNetCore.Mvc;
+using LifeLink.Application.Options;
+using LifeLink.Application.Services;
 using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace LifeLink.Api.Controllers;
 
@@ -14,10 +16,14 @@ namespace LifeLink.Api.Controllers;
 public class DonorController : ControllerBase
 {
     private readonly IDonorService _donorService;
+    private readonly DonorCooldownOptions _cooldownOptions;
 
-    public DonorController(IDonorService donorService)
+    public DonorController(
+        IDonorService donorService,
+        IOptions<DonorCooldownOptions> cooldownOptions)
     {
         _donorService = donorService;
+        _cooldownOptions = cooldownOptions.Value;
     }
 
     [HttpGet("{id:int}")]
@@ -80,27 +86,26 @@ public class DonorController : ControllerBase
                 Message = "This email is already registered."
             });
         }
-        catch (CityNotFoundException ex)
+        catch (CityNotFoundException exception)
         {
             return BadRequest(new
             {
-                Message = ex.Message
+                Message = exception.Message
             });
         }
     }
 
-    [Authorize]
+    [Authorize(Policy = "DonorOnly")]
     [HttpGet("me")]
     public async Task<IActionResult> GetMyDonorProfile(
-    CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier)
-                          ?? User.FindFirstValue("sub");
+        var userIdClaim =
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub");
 
         if (!int.TryParse(userIdClaim, out var userId))
-        {
             return Unauthorized();
-        }
 
         var donor = await _donorService.GetDonorByUserIdAsync(
             userId,
@@ -114,6 +119,16 @@ public class DonorController : ControllerBase
             });
         }
 
+        var nextEligibleDate =
+            DonorCooldownPolicy.GetNextEligibleDate(
+                donor.LastDonationDate,
+                _cooldownOptions);
+
+        var isInCooldown =
+            DonorCooldownPolicy.IsInCooldown(
+                donor.LastDonationDate,
+                _cooldownOptions);
+
         return Ok(new
         {
             donor.Id,
@@ -123,34 +138,60 @@ public class DonorController : ControllerBase
             donor.IsAvailable,
             donor.IsVerified,
             donor.LastDonationDate,
+            NextEligibleDate = nextEligibleDate,
+            IsInCooldown = isInCooldown,
+            CooldownDays = _cooldownOptions.CooldownDays,
             donor.Latitude,
             donor.Longitude
         });
     }
 
-    [Authorize]
+    [Authorize(Policy = "DonorOnly")]
     [HttpPatch("me/availability")]
     public async Task<IActionResult> UpdateMyAvailability(
         [FromBody] UpdateDonorAvailabilityRequest request,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier)
-                          ?? User.FindFirstValue("sub");
+        var userIdClaim =
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub");
 
         if (!int.TryParse(userIdClaim, out var userId))
-        {
             return Unauthorized();
-        }
 
-        await _donorService.UpdateAvailabilityAsync(
-            userId,
-            request.IsAvailable,
-            cancellationToken);
-
-        return Ok(new
+        try
         {
-            Message = "Availability updated successfully.",
-            IsAvailable = request.IsAvailable
-        });
+            await _donorService.UpdateAvailabilityAsync(
+                userId,
+                request.IsAvailable,
+                cancellationToken);
+
+            return Ok(new
+            {
+                Message = "Availability updated successfully.",
+                IsAvailable = request.IsAvailable
+            });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new
+            {
+                Message = exception.Message
+            });
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new
+            {
+                Message = exception.Message
+            });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new
+            {
+                Message = exception.Message
+            });
+        }
     }
 }

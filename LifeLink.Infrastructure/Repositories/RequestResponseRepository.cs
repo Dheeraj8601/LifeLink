@@ -190,17 +190,29 @@ public class RequestResponseRepository : IRequestResponseRepository
     }
 
     public async Task LockDonorForCommitmentAsync(
-        int donorId,
-        CancellationToken cancellationToken = default)
+    int donorId,
+    CancellationToken cancellationToken = default)
     {
-        await _context.Database.SqlQueryRaw<int>(
-                """
-                SELECT Id AS Value
-                FROM dbo.DonorProfiles WITH (UPDLOCK, HOLDLOCK)
-                WHERE Id = {0}
-                """,
-                donorId)
+        var donor = await _context.DonorProfiles
+            .FromSqlInterpolated($"""
+            SELECT *
+            FROM dbo.DonorProfiles WITH (UPDLOCK, HOLDLOCK)
+            WHERE Id = {donorId}
+            """)
+            .AsTracking()
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (donor is null)
+        {
+            throw new KeyNotFoundException(
+                "Donor profile was not found.");
+        }
+
+        if (!donor.IsAvailable)
+        {
+            throw new InvalidOperationException(
+                "This donor is currently unavailable and cannot be accepted for a new blood request.");
+        }
     }
 
     public async Task<bool> HasOtherActiveCommitmentAsync(

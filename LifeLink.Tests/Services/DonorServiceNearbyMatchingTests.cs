@@ -2,7 +2,9 @@
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Security;
 using LifeLink.Application.Models.Donors;
+using LifeLink.Application.Options;
 using LifeLink.Application.Services;
+using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
@@ -11,17 +13,30 @@ namespace LifeLink.Tests.Services;
 public class DonorServiceNearbyMatchingTests
 {
     private readonly Mock<IDonorRepository> _donorRepositoryMock;
+    private readonly Mock<IDonorCooldownRepository> _donorCooldownRepositoryMock;
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     private readonly Mock<IPasswordHasher> _passwordHasherMock;
     private readonly DonorService _sut;
 
     public DonorServiceNearbyMatchingTests()
     {
         _donorRepositoryMock = new Mock<IDonorRepository>();
+        _donorCooldownRepositoryMock = new Mock<IDonorCooldownRepository>();
+        _unitOfWorkMock = new Mock<IUnitOfWork>();
         _passwordHasherMock = new Mock<IPasswordHasher>();
+
+        var cooldownOptions = Options.Create(
+            new DonorCooldownOptions
+            {
+                CooldownDays = 90
+            });
 
         _sut = new DonorService(
             _donorRepositoryMock.Object,
-            _passwordHasherMock.Object);
+            _donorCooldownRepositoryMock.Object,
+            _unitOfWorkMock.Object,
+            _passwordHasherMock.Object,
+            cooldownOptions);
     }
 
     private static IReadOnlyList<DonorMatchResult> CreateDonors()
@@ -428,7 +443,7 @@ public class DonorServiceNearbyMatchingTests
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
     public async Task GetNearbyDonorsAsync_NonFiniteLatitude_Throws(
-    double latitude)
+        double latitude)
     {
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             _sut.GetNearbyDonorsAsync(

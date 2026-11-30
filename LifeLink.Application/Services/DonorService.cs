@@ -3,22 +3,39 @@ using LifeLink.Application.Exceptions;
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Security;
 using LifeLink.Application.Interfaces.Services;
-using LifeLink.Domain.Entities;
 using LifeLink.Application.Models.Donors;
+using LifeLink.Application.Options;
+using LifeLink.Domain.Entities;
+using Microsoft.Extensions.Options;
 
 namespace LifeLink.Application.Services;
 
 public class DonorService : IDonorService
 {
     private readonly IDonorRepository _donorRepository;
+    private readonly IDonorCooldownRepository _donorCooldownRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly DonorCooldownOptions _cooldownOptions;
 
     public DonorService(
         IDonorRepository donorRepository,
-        IPasswordHasher passwordHasher)
+        IDonorCooldownRepository donorCooldownRepository,
+        IUnitOfWork unitOfWork,
+        IPasswordHasher passwordHasher,
+        IOptions<DonorCooldownOptions> cooldownOptions)
     {
         _donorRepository = donorRepository;
+        _donorCooldownRepository = donorCooldownRepository;
+        _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _cooldownOptions = cooldownOptions.Value;
+
+        if (_cooldownOptions.CooldownDays <= 0)
+        {
+            throw new InvalidOperationException(
+                "Donor cooldown days must be greater than zero.");
+        }
     }
 
     public async Task<Donor?> GetDonorByIdAsync(
@@ -82,30 +99,25 @@ public class DonorService : IDonorService
         RegisterDonorCommand command,
         CancellationToken cancellationToken = default)
     {
-        var cityExists = await _donorRepository.CityExistsAsync(command.CityId,cancellationToken);
+        var cityExists = await _donorRepository.CityExistsAsync(
+            command.CityId,
+            cancellationToken);
 
         if (!cityExists)
-        {
             throw new CityNotFoundException(command.CityId);
-        }
 
-        // 1. Normalize email
         var email = command.Email.Trim().ToLowerInvariant();
 
-        // 2. Check duplicate email
         var emailExists = await _donorRepository.EmailExistsAsync(
             email,
             cancellationToken);
 
         if (emailExists)
-        {
             throw new DuplicateEmailException(email);
-        }
 
-        // 3. Hash password
-        var passwordHash = _passwordHasher.HashPassword(command.Password);
+        var passwordHash = _passwordHasher.HashPassword(
+            command.Password);
 
-        // 4. Create User domain entity
         var user = new User
         {
             FullName = command.FullName.Trim(),
@@ -117,7 +129,6 @@ public class DonorService : IDonorService
             CreatedAt = DateTime.UtcNow
         };
 
-        // 5. Create Donor domain entity
         var donor = new Donor
         {
             CityId = command.CityId,
@@ -130,17 +141,17 @@ public class DonorService : IDonorService
             CreatedAt = DateTime.UtcNow
         };
 
-        // 6. Persist both records transactionally
         await _donorRepository.RegisterAsync(
             user,
             donor,
-            cancellationToken
-         );
+            cancellationToken);
 
         return donor;
     }
 
-    public async Task<(IReadOnlyList<DonorMatchResult> Items, int TotalCount)> GetNearbyDonorsAsync(
+    public async Task<(
+        IReadOnlyList<DonorMatchResult> Items,
+        int TotalCount)> GetNearbyDonorsAsync(
         string bloodGroup,
         double hospitalLatitude,
         double hospitalLongitude,
@@ -172,7 +183,8 @@ public class DonorService : IDonorService
                 "Longitude must be between -180 and 180 degrees.");
         }
 
-        if (!double.IsFinite(radiusKm) || radiusKm <= 0 || radiusKm > 100)
+        if (!double.IsFinite(radiusKm) ||
+            radiusKm <= 0 || radiusKm > 100)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(radiusKm),
@@ -180,9 +192,7 @@ public class DonorService : IDonorService
         }
 
         if (pageNumber < 1)
-        {
             throw new ArgumentOutOfRangeException(nameof(pageNumber));
-        }
 
         if (pageSize < 1 || pageSize > 100)
         {
@@ -222,9 +232,39 @@ public class DonorService : IDonorService
                 nameof(userId));
         }
 
-        await _donorRepository.UpdateAvailabilityAsync(
-            userId,
-            isAvailable,
-            cancellationToken);
+        await _unitOfWork.ExecuteInTransactionAsync(async transactionToken =>
+        {
+            var donor =
+                await _donorCooldownRepository.GetByUserIdForUpdateAsync(
+                    userId,
+                    transactionToken);
+
+            if (donor is null)
+            {
+                throw new KeyNotFoundException(
+                    "Donor profile was not found.");
+            }
+
+            if (isAvailable &&
+                DonorCooldownPolicy.IsInCooldown(
+                    donor.LastDonationDate,
+                    _cooldownOptions))
+            {
+                var nextEligibleDate =
+                    DonorCooldownPolicy.GetNextEligibleDate(
+                        donor.LastDonationDate,
+                        _cooldownOptions);
+
+                throw new InvalidOperationException(
+                    $"You cannot become available during your donation cooldown. " +
+                    $"Your next eligible date is {nextEligibleDate:dd MMM yyyy}.");
+            }
+
+            await _donorCooldownRepository.UpdateAvailabilityAsync(
+                donor.Id,
+                isAvailable,
+                transactionToken);
+
+        }, cancellationToken);
     }
 }

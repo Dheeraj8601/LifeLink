@@ -1,5 +1,4 @@
-﻿
-using LifeLink.Application.DTOs.Donations;
+﻿using LifeLink.Application.DTOs.Donations;
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Services;
 using LifeLink.Domain.Entities;
@@ -11,17 +10,20 @@ public class DonationService : IDonationService
 {
     private readonly IDonationRepository _donationRepository;
     private readonly IBloodRequestRepository _bloodRequestRepository;
+    private readonly IDonorCooldownRepository _donorCooldownRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly INotificationService _notificationService;
 
     public DonationService(
         IDonationRepository donationRepository,
         IBloodRequestRepository bloodRequestRepository,
+        IDonorCooldownRepository donorCooldownRepository,
         IUnitOfWork unitOfWork,
         INotificationService notificationService)
     {
         _donationRepository = donationRepository;
         _bloodRequestRepository = bloodRequestRepository;
+        _donorCooldownRepository = donorCooldownRepository;
         _unitOfWork = unitOfWork;
         _notificationService = notificationService;
     }
@@ -40,7 +42,6 @@ public class DonationService : IDonationService
 
         await _unitOfWork.ExecuteInTransactionAsync(async transactionToken =>
         {
-            // Lock the request so concurrent confirmations cannot exceed capacity.
             var bloodRequest =
                 await _bloodRequestRepository.GetByIdForUpdateAsync(
                     bloodRequestId,
@@ -180,7 +181,6 @@ public class DonationService : IDonationService
             if (initialDonation is null)
                 throw new KeyNotFoundException("Donation not found.");
 
-            // Lock the request first to serialize fulfillment updates.
             var bloodRequest =
                 await _bloodRequestRepository.GetByIdForUpdateAsync(
                     initialDonation.BloodRequestId,
@@ -207,15 +207,19 @@ public class DonationService : IDonationService
             }
 
             if (confirm)
+            {
                 donation.ConfirmByRequester();
+            }
             else
+            {
                 donation.DisputeByRequester();
+            }
 
             await _donationRepository.UpdateAsync(
                 donation,
                 transactionToken);
 
-            // Only fully confirmed donations contribute to fulfillment.
+            // Only requester-confirmed donations count toward fulfillment.
             var confirmedUnits =
                 await _donationRepository.GetConfirmedDonationCountAsync(
                     bloodRequest.Id,
@@ -244,6 +248,16 @@ public class DonationService : IDonationService
                     transactionToken);
             }
 
+            // Automatic donor cooldown is triggered only when the requester
+            // confirms the donation. A disputed donation does not trigger it.
+            if (confirm)
+            {
+                await _donorCooldownRepository.MarkDonationCompletedAsync(
+                    donation.DonorProfileId,
+                    DateOnly.FromDateTime(DateTime.UtcNow),
+                    transactionToken);
+            }
+
             var donorId =
                 await _donationRepository.GetDonorUserIdByProfileIdAsync(
                     donation.DonorProfileId,
@@ -263,7 +277,7 @@ public class DonationService : IDonationService
                 UnitsRequired = bloodRequest.UnitsRequired,
                 BloodRequestStatus = bloodRequest.Status.ToString(),
                 Message = confirm
-                    ? "Donation confirmed successfully."
+                    ? "Donation confirmed successfully. The donor is now unavailable during the cooldown period."
                     : "Donation was marked as disputed."
             };
 
@@ -285,7 +299,7 @@ public class DonationService : IDonationService
                 UnitsRequired = result.UnitsRequired,
                 BloodRequestStatus = result.BloodRequestStatus,
                 Message = confirm
-                    ? "The requester has confirmed your donation."
+                    ? "The requester has confirmed your donation. You are now unavailable during your donation cooldown."
                     : "The requester has disputed your donation confirmation.",
                 CreatedAt = DateTime.UtcNow
             },
