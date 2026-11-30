@@ -1,4 +1,3 @@
-
 import {
     createContext,
     useCallback,
@@ -49,10 +48,17 @@ const invitationEvents = [
     'DonorInvitationCancelled',
 ]
 
+const donationEvents = [
+    'DonationAwaitingRequesterConfirmation',
+    'DonationConfirmed',
+    'DonationDisputed',
+]
+
 export const NotificationProvider = ({ children }) => {
     const [notifications, setNotifications] = useState([])
     const [responseStatusVersion, setResponseStatusVersion] = useState(0)
     const [invitationVersion, setInvitationVersion] = useState(0)
+    const [donationVersion, setDonationVersion] = useState(0)
 
     const { isAuthenticated } = useAuth()
 
@@ -97,6 +103,7 @@ export const NotificationProvider = ({ children }) => {
                         : item
                 )
             )
+
             return
         }
 
@@ -127,6 +134,7 @@ export const NotificationProvider = ({ children }) => {
             setNotifications([])
             setResponseStatusVersion(0)
             setInvitationVersion(0)
+            setDonationVersion(0)
             return
         }
 
@@ -145,7 +153,7 @@ export const NotificationProvider = ({ children }) => {
 
         const handleIncomingNotification = async (
             eventName,
-            payload
+            payload = {}
         ) => {
             console.log(
                 `🔔 ${eventName} notification received:`,
@@ -186,6 +194,10 @@ export const NotificationProvider = ({ children }) => {
 
             if (invitationEvents.includes(eventName)) {
                 setInvitationVersion(previous => previous + 1)
+            }
+
+            if (donationEvents.includes(eventName)) {
+                setDonationVersion(previous => previous + 1)
             }
         }
 
@@ -237,6 +249,24 @@ export const NotificationProvider = ({ children }) => {
                     'DonorInvitationCancelled',
                     payload
                 ),
+
+            DonationAwaitingRequesterConfirmation: payload =>
+                handleIncomingNotification(
+                    'DonationAwaitingRequesterConfirmation',
+                    payload
+                ),
+
+            DonationConfirmed: payload =>
+                handleIncomingNotification(
+                    'DonationConfirmed',
+                    payload
+                ),
+
+            DonationDisputed: payload =>
+                handleIncomingNotification(
+                    'DonationDisputed',
+                    payload
+                ),
         }
 
         Object.entries(eventHandlers).forEach(([eventName, handler]) => {
@@ -263,6 +293,7 @@ export const NotificationProvider = ({ children }) => {
         unreadCount,
         responseStatusVersion,
         invitationVersion,
+        donationVersion,
         refreshNotifications,
         addNotification,
         markAsRead,
@@ -283,9 +314,15 @@ const getNotificationTitle = (eventName) => {
         ResponseRejected: 'Response rejected',
         ResponseWithdrawn: 'Donor withdrew response',
         NearbyBloodRequest: 'Nearby blood request',
+
         DonorInvitationReceived: 'New blood donation invitation',
         DonorInvitationResponded: 'Donor invitation response',
         DonorInvitationCancelled: 'Donor invitation cancelled',
+
+        DonationAwaitingRequesterConfirmation:
+            'Donation confirmation required',
+        DonationConfirmed: 'Donation confirmed',
+        DonationDisputed: 'Donation confirmation disputed',
     }
 
     return titles[eventName] ?? 'New notification'

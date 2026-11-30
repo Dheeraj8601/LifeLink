@@ -17,6 +17,7 @@ public partial class LifeLinkDbContext : DbContext
     public virtual DbSet<BloodRequest> BloodRequests { get; set; }
 
     public virtual DbSet<City> Cities { get; set; }
+    public virtual DbSet<Donation> Donations { get; set; }
     public virtual DbSet<DonorInvitation> DonorInvitations { get; set; }
 
     public virtual DbSet<DonorProfile> DonorProfiles { get; set; }
@@ -87,6 +88,51 @@ public partial class LifeLinkDbContext : DbContext
 
             entity.Property(e => e.Name).HasMaxLength(100);
             entity.Property(e => e.State).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<Donation>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+
+            entity.ToTable("Donations");
+
+            entity.HasIndex(
+                e => new { e.BloodRequestId, e.DonorProfileId },
+                "UQ_Donations_BloodRequest_Donor")
+                .IsUnique();
+
+            entity.HasIndex(
+                e => new { e.BloodRequestId, e.Status },
+                "IX_Donations_BloodRequestId_Status");
+
+            entity.HasIndex(
+                e => new { e.DonorProfileId, e.Status },
+                "IX_Donations_DonorProfileId_Status");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(40)
+                .IsUnicode(false);
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(sysutcdatetime())")
+                .HasColumnType("datetime2");
+
+            entity.Property(e => e.DonorConfirmedAt)
+                .HasDefaultValueSql("(sysutcdatetime())")
+                .HasColumnType("datetime2");
+
+            entity.Property(e => e.RequesterConfirmedAt)
+                .HasColumnType("datetime2");
+
+            entity.HasOne<BloodRequest>()
+                .WithMany()
+                .HasForeignKey(e => e.BloodRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<DonorProfile>()
+                .WithMany()
+                .HasForeignKey(e => e.DonorProfileId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<DonorInvitation>(entity =>

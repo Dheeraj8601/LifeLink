@@ -160,6 +160,7 @@ public class RequestResponseService : IRequestResponseService
             cancellationToken);
     }
 
+
     public async Task UpdateResponseStatusAsync(
         int responseId,
         int requesterId,
@@ -225,7 +226,6 @@ public class RequestResponseService : IRequestResponseService
 
             if (newStatus == RequestResponseStatus.Accepted)
             {
-                // Revalidate compatibility at acceptance time.
                 var donorBloodGroup =
                     await _responseRepository.GetDonorBloodGroupByProfileIdAsync(
                         response.DonorId,
@@ -247,7 +247,6 @@ public class RequestResponseService : IRequestResponseService
                         $"({bloodRequest.BloodGroup}).");
                 }
 
-                // Lock donor before checking active commitments.
                 await _responseRepository.LockDonorForCommitmentAsync(
                     response.DonorId,
                     transactionToken);
@@ -271,36 +270,18 @@ public class RequestResponseService : IRequestResponseService
                 response,
                 transactionToken);
 
-            var acceptedCount =
-                await _responseRepository.GetAcceptedResponseCountAsync(
-                    bloodRequestId,
-                    transactionToken);
-
-            var newRequestStatus = acceptedCount == 0
-                ? BloodRequestStatus.Open
-                : acceptedCount >= bloodRequest.UnitsRequired
-                    ? BloodRequestStatus.Fulfilled
-                    : BloodRequestStatus.PartiallyFulfilled;
-
-            if (bloodRequest.Status != newRequestStatus)
-            {
-                bloodRequest.UpdateStatus(newRequestStatus);
-
-                await _bloodRequestRepository.UpdateAsync(
-                    bloodRequest,
-                    transactionToken);
-            }
+            // Important:
+            // Do not update BloodRequest status here.
+            // Accepted responses are commitments, not completed donations.
+            // DonationService updates fulfillment only after requester confirmation.
 
         }, cancellationToken);
 
-        // Resolve the donor's User ID after the transaction commits.
         var donorUserId =
             await _responseRepository.GetUserIdByDonorProfileIdAsync(
                 initialResponse.DonorId,
                 cancellationToken);
 
-        // Send the real-time notification to the donor.
-        // The database update has already committed at this point.
         if (donorUserId.HasValue)
         {
             var eventName = newStatus == RequestResponseStatus.Accepted
@@ -325,6 +306,7 @@ public class RequestResponseService : IRequestResponseService
                 cancellationToken);
         }
     }
+
 
     public async Task<List<DonorResponseResult>> GetResponsesForDonorAsync(
         int userId,
