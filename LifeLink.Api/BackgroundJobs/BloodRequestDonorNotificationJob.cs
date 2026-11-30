@@ -55,6 +55,19 @@ public class BloodRequestDonorNotificationJob
             return;
         }
 
+        if (bloodRequest.Status is not (
+        LifeLink.Domain.Enums.BloodRequestStatus.Open or
+        LifeLink.Domain.Enums.BloodRequestStatus.PartiallyFulfilled) ||
+        bloodRequest.ExpiresAt <= DateTime.UtcNow)
+        {
+            _logger.LogInformation(
+                "Blood request {BloodRequestId} is no longer active. " +
+                "Nearby donor notifications skipped.",
+                bloodRequestId);
+
+            return;
+        }
+
         if (bloodRequest.Latitude is null ||
             bloodRequest.Longitude is null)
         {

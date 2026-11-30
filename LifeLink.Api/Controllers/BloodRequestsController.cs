@@ -456,4 +456,66 @@ public class BloodRequestsController : ControllerBase
             });
         }
     }
+
+
+    [HttpPost("{id:int}/reopen")]
+    [Authorize(Policy = "RequesterOnly")]
+    public async Task<IActionResult> ReopenBloodRequest(int id,CancellationToken cancellationToken)
+    {
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "Invalid blood request ID."
+            });
+        }
+
+        var userIdValue = User.FindFirstValue("sub")
+                          ?? User.FindFirstValue(
+                              ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdValue, out var requesterId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var result = await _bloodRequestService.ReopenBloodRequestAsync(
+                id,
+                requesterId,
+                cancellationToken);
+
+            return Ok(new
+            {
+                message = "Blood request reopened successfully.",
+                bloodRequest = result
+            });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new
+            {
+                message = exception.Message
+            });
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new
+            {
+                message = exception.Message
+            });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new
+            {
+                message = exception.Message
+            });
+        }
+    }
 }

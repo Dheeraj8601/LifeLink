@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 using NetTopologySuite.Geometries;
 
@@ -34,11 +35,23 @@ public partial class BloodRequest
 
     public Geometry? Location { get; set; }
 
+    // Blood request expiration fields
+    public DateTime ExpiresAt { get; set; }
+
+    public DateTime? ReopenedAt { get; set; }
+
+    public int ReopenCount { get; set; }
+
+    public DateTime? ExpirationReminderSentAt { get; set; }
+
+    // Existing navigation properties
     public virtual City City { get; set; } = null!;
 
-    public virtual ICollection<Notification> Notifications { get; set; } = new List<Notification>();
+    public virtual ICollection<Notification> Notifications { get; set; }
+        = new List<Notification>();
 
-    public virtual ICollection<RequestResponse> RequestResponses { get; set; } = new List<RequestResponse>();
+    public virtual ICollection<RequestResponse> RequestResponses { get; set; }
+        = new List<RequestResponse>();
 
     public virtual User Requester { get; set; } = null!;
 }

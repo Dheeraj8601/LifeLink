@@ -16,6 +16,7 @@ using LifeLink.Infrastructure.Repositories;
 using LifeLink.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
 using System.Text;
@@ -86,11 +87,15 @@ builder.Services.AddHangfire(configuration =>
             });
 });
 
-// Start Hangfire background worker.
+// Start Hangfire background worker
 builder.Services.AddHangfireServer();
+
 builder.Services.AddScoped<BloodRequestDonorNotificationJob>();
-builder.Services.AddScoped<IBloodRequestNotificationScheduler,HangfireBloodRequestNotificationScheduler>();
-builder.Services.AddScoped<BloodRequestDonorNotificationJob>();
+builder.Services.AddScoped<BloodRequestExpirationJob>();
+
+builder.Services.AddScoped<
+    IBloodRequestNotificationScheduler,
+    HangfireBloodRequestNotificationScheduler>();
 
 // --------------------------------------------------
 // 4. Configure JWT Settings
@@ -129,6 +134,10 @@ builder.Services.AddScoped<IEmailService, MailKitEmailService>();
 builder.Services.Configure<DonorCooldownOptions>(
     builder.Configuration.GetSection(
         DonorCooldownOptions.SectionName));
+
+builder.Services.Configure<BloodRequestExpirationOptions>(
+    builder.Configuration.GetSection(
+        BloodRequestExpirationOptions.SectionName));
 
 // --------------------------------------------------
 // 6. Configure Authentication
@@ -197,7 +206,7 @@ builder.Services.AddScoped<ICityRepository, CityRepository>();
 builder.Services.AddScoped<IRequesterRepository, RequesterRepository>();
 builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
-builder.Services.AddScoped<IDonorInvitationRepository,DonorInvitationRepository>();
+builder.Services.AddScoped<IDonorInvitationRepository, DonorInvitationRepository>();
 builder.Services.AddScoped<IDonationRepository, DonationRepository>();
 builder.Services.AddScoped<IDonorCooldownRepository, DonorCooldownRepository>();
 
@@ -213,8 +222,8 @@ builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IRequesterService, RequesterService>();
 builder.Services.AddScoped<INotificationService, SignalRNotificationService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
-builder.Services.AddScoped<INotificationQueryService,NotificationQueryService>();
-builder.Services.AddScoped<IDonorInvitationService,DonorInvitationService>();
+builder.Services.AddScoped<INotificationQueryService, NotificationQueryService>();
+builder.Services.AddScoped<IDonorInvitationService, DonorInvitationService>();
 builder.Services.AddScoped<IDonationService, DonationService>();
 
 // --------------------------------------------------
@@ -231,7 +240,34 @@ builder.Services.AddScoped<ITokenService, JwtTokenService>();
 var app = builder.Build();
 
 // --------------------------------------------------
-// 12. Configure HTTP Pipeline
+// 12. Register Blood Request Expiration Recurring Job
+// --------------------------------------------------
+
+var expirationOptions = app.Services
+    .GetRequiredService<IOptions<BloodRequestExpirationOptions>>()
+    .Value;
+
+if (expirationOptions.ProcessingIntervalMinutes < 1 ||
+    expirationOptions.ProcessingIntervalMinutes > 59)
+{
+    throw new InvalidOperationException(
+        "Blood request expiration processing interval must be between 1 and 59 minutes.");
+}
+
+// Resolve Hangfire's recurring job manager through DI.
+// This avoids accessing the static JobStorage instance.
+var recurringJobManager = app.Services
+    .GetRequiredService<IRecurringJobManager>();
+
+recurringJobManager.AddOrUpdate<BloodRequestExpirationJob>(
+    "blood-request-expiration",
+    job => job.ExecuteAsync(CancellationToken.None),
+    Cron.MinuteInterval(
+        expirationOptions.ProcessingIntervalMinutes));
+
+
+// --------------------------------------------------
+// 13. Configure HTTP Pipeline
 // --------------------------------------------------
 
 if (app.Environment.IsDevelopment())
@@ -249,7 +285,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // --------------------------------------------------
-// 13. Hangfire Dashboard - Admin Only
+// 14. Hangfire Dashboard - Admin Only
 // --------------------------------------------------
 
 app.UseHangfireDashboard(
@@ -263,7 +299,7 @@ app.UseHangfireDashboard(
     });
 
 // --------------------------------------------------
-// 14. Map Endpoints
+// 15. Map Endpoints
 // --------------------------------------------------
 
 app.MapControllers();

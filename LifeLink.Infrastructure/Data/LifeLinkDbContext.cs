@@ -49,36 +49,76 @@ public partial class LifeLinkDbContext : DbContext
                 .HasConstraintName("FK_AIInteractionLogs_Users");
         });
 
+
         modelBuilder.Entity<BloodRequest>(entity =>
         {
-            entity.HasKey(e => e.Id).HasName("PK__BloodReq__3214EC078B8923C2");
+            entity.HasKey(e => e.Id)
+                .HasName("PK__BloodReq__3214EC078B8923C2");
 
-            entity.HasIndex(e => new { e.Status, e.CityId }, "IX_BloodRequests_Status_City");
+            entity.HasIndex(
+                e => new { e.Status, e.CityId },
+                "IX_BloodRequests_Status_City");
+
+            // Supports efficient lookup of requests due for expiration.
+            entity.HasIndex(
+                e => new { e.Status, e.ExpiresAt },
+                "IX_BloodRequests_Status_ExpiresAt");
 
             entity.Property(e => e.BloodGroup)
                 .HasMaxLength(3)
                 .IsUnicode(false);
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())", "DF_BloodRequests_CreatedAt");
-            entity.Property(e => e.Description).HasMaxLength(1000);
-            entity.Property(e => e.HospitalAddress).HasMaxLength(500);
-            entity.Property(e => e.HospitalName).HasMaxLength(200);
-            entity.Property(e => e.Latitude).HasColumnType("decimal(9, 6)");
-            entity.Property(e => e.Longitude).HasColumnType("decimal(9, 6)");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(sysutcdatetime())", "DF_BloodRequests_CreatedAt");
+
+            entity.Property(e => e.Description)
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.HospitalAddress)
+                .HasMaxLength(500);
+
+            entity.Property(e => e.HospitalName)
+                .HasMaxLength(200);
+
+            entity.Property(e => e.Latitude)
+                .HasColumnType("decimal(9, 6)");
+
+            entity.Property(e => e.Longitude)
+                .HasColumnType("decimal(9, 6)");
+
             entity.Property(e => e.Status)
                 .HasMaxLength(30)
                 .HasDefaultValue("Open", "DF_BloodRequests_Status");
-            entity.Property(e => e.Urgency).HasMaxLength(20);
 
-            entity.HasOne(d => d.City).WithMany(p => p.BloodRequests)
+            entity.Property(e => e.Urgency)
+                .HasMaxLength(20);
+
+            // Expiration configuration
+            entity.Property(e => e.ExpiresAt)
+                .HasColumnType("datetime2");
+
+            entity.Property(e => e.ReopenedAt)
+                .HasColumnType("datetime2");
+
+            entity.Property(e => e.ReopenCount)
+                .HasDefaultValue(0, "DF_BloodRequests_ReopenCount");
+
+            entity.Property(e => e.ExpirationReminderSentAt)
+                .HasColumnType("datetime2");
+
+            entity.HasOne(d => d.City)
+                .WithMany(p => p.BloodRequests)
                 .HasForeignKey(d => d.CityId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BloodRequests_Cities");
 
-            entity.HasOne(d => d.Requester).WithMany(p => p.BloodRequests)
+            entity.HasOne(d => d.Requester)
+                .WithMany(p => p.BloodRequests)
                 .HasForeignKey(d => d.RequesterId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BloodRequests_Users");
         });
+
 
         modelBuilder.Entity<City>(entity =>
         {

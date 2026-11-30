@@ -2,11 +2,13 @@
 using LifeLink.Application.DTOs.BloodRequests;
 using LifeLink.Application.DTOs.Common;
 using LifeLink.Application.Interfaces.Repositories;
+using LifeLink.Application.Interfaces.Services;
+using LifeLink.Application.Options;
 using LifeLink.Application.Services;
 using LifeLink.Domain.Entities;
 using LifeLink.Domain.Enums;
-using LifeLink.Application.Interfaces.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace LifeLink.Tests.Services;
@@ -17,7 +19,8 @@ public class BloodRequestServiceTests
     private readonly BloodRequestService _service;
     private readonly Mock<IBloodRequestNotificationScheduler> _notificationSchedulerMock;
     private readonly Mock<ILogger<BloodRequestService>> _loggerMock;
-
+    private readonly Mock<IDonationRepository> _donationRepositoryMock;
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     public BloodRequestServiceTests()
     {
         _repositoryMock = new Mock<IBloodRequestRepository>();
@@ -26,6 +29,8 @@ public class BloodRequestServiceTests
             new Mock<IBloodRequestNotificationScheduler>();
 
         _loggerMock = new Mock<ILogger<BloodRequestService>>();
+        _donationRepositoryMock = new Mock<IDonationRepository>();
+        _unitOfWorkMock = new Mock<IUnitOfWork>();
 
         // Default: requester is valid and active.
         _repositoryMock
@@ -41,9 +46,12 @@ public class BloodRequestServiceTests
             .Returns("test-hangfire-job-id");
 
         _service = new BloodRequestService(
-            _repositoryMock.Object,
-            _notificationSchedulerMock.Object,
-            _loggerMock.Object);
+    _repositoryMock.Object,
+    _donationRepositoryMock.Object,
+    _unitOfWorkMock.Object,
+    _notificationSchedulerMock.Object,
+    Options.Create(new BloodRequestExpirationOptions()),
+    _loggerMock.Object);
     }
 
     // Test 1: Valid blood request

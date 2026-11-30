@@ -50,11 +50,12 @@ public class DonationService : IDonationService
             if (bloodRequest is null)
                 throw new KeyNotFoundException("Blood request not found.");
 
-            if (bloodRequest.Status != BloodRequestStatus.Open &&
-                bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled)
+            if (bloodRequest.IsExpired(DateTime.UtcNow) ||
+                (bloodRequest.Status != BloodRequestStatus.Open &&
+                bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled))
             {
                 throw new InvalidOperationException(
-                    "This blood request is no longer accepting donations.");
+                    "This blood request has expired or is no longer accepting donations.");
             }
 
             var profileId =

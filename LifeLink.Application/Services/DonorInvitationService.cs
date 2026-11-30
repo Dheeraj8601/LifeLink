@@ -72,11 +72,12 @@ public class DonorInvitationService : IDonorInvitationService
                     "You can invite donors only for your own blood requests.");
             }
 
-            if (bloodRequest.Status != BloodRequestStatus.Open &&
-                bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled)
+            if (bloodRequest.IsExpired(DateTime.UtcNow) ||
+                (bloodRequest.Status != BloodRequestStatus.Open &&
+                bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled))
             {
                 throw new InvalidOperationException(
-                    "This blood request is no longer accepting invitations.");
+                    "This blood request has expired or is no longer accepting invitations.");
             }
 
             if (bloodRequest.Latitude is null ||
@@ -237,6 +238,15 @@ public class DonorInvitationService : IDonorInvitationService
 
             if (bloodRequest is null)
                 throw new KeyNotFoundException("Blood request not found.");
+
+            if (accept &&
+                    (bloodRequest.IsExpired(DateTime.UtcNow) ||
+                    (bloodRequest.Status != BloodRequestStatus.Open &&
+                    bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled)))
+            {
+                throw new InvalidOperationException(
+                    "This blood request has expired and the invitation can no longer be accepted.");
+            }
 
             await _invitationRepository.UpdateAsync(
                 invitation,

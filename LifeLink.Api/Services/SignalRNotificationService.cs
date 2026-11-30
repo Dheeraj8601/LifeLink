@@ -79,6 +79,10 @@ public class SignalRNotificationService : INotificationService
             "DonationAwaitingRequesterConfirmation" => "Donation confirmation required",
             "DonationConfirmed" => "Donation confirmed",
             "DonationDisputed" => "Donation confirmation disputed",
+
+            "BloodRequestExpiringSoon" => "Blood request expiring soon",
+            "BloodRequestExpired" => "Blood request expired",
+
             _ => "New notification"
         };
     }
@@ -119,6 +123,12 @@ public class SignalRNotificationService : INotificationService
 
             "DonationDisputed" =>
                 "The requester has disputed your donation confirmation.",
+
+            "BloodRequestExpiringSoon" =>
+                "Your blood request is approaching its expiration deadline.",
+
+            "BloodRequestExpired" =>
+                "Your blood request has expired. You can reopen it if you still need donors.",
 
             _ => "You have received a new notification."
         };

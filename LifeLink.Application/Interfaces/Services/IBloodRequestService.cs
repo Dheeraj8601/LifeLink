@@ -1,4 +1,5 @@
-﻿using LifeLink.Application.DTOs.BloodRequests;
+﻿
+using LifeLink.Application.DTOs.BloodRequests;
 using LifeLink.Application.DTOs.Common;
 
 namespace LifeLink.Application.Interfaces.Services;
@@ -21,5 +22,10 @@ public interface IBloodRequestService
 
     Task<PagedResult<BloodRequestResult>> GetOpenRequestsAsync(
         PaginationRequest pagination,
+        CancellationToken cancellationToken = default);
+
+    Task<BloodRequestResult> ReopenBloodRequestAsync(
+        int bloodRequestId,
+        int requesterId,
         CancellationToken cancellationToken = default);
 }

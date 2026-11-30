@@ -21,6 +21,15 @@ const bloodRequestService = {
         return response.data
     },
 
+    // Reopen an expired blood request owned by the current requester
+    reopenBloodRequest: async (requestId) => {
+        const response = await apiClient.post(
+            `/blood-requests/${requestId}/reopen`
+        )
+
+        return response.data
+    },
+
     // Get nearby eligible donors for a blood request
     getNearbyDonors: async (
         requestId,
