@@ -3,6 +3,7 @@ import Navbar from "../../../components/layout/Navbar";
 import Footer from "../../../components/layout/Footer";
 import PendingDonors from "../components/PendingDonors";
 import AdminDashboardStatistics from "../components/AdminDashboardStatistics";
+import CityManagement from "../components/CityManagement";
 
 function AdminDashboard() {
     return (
@@ -14,12 +15,15 @@ function AdminDashboard() {
                     <h1>Admin Dashboard</h1>
                     <p className="text-muted">
                         Manage donor registrations, verification,
-                        and platform statistics.
+                        platform statistics, and available cities.
                     </p>
                 </div>
 
                 {/* Platform Statistics */}
                 <AdminDashboardStatistics />
+
+                {/* City Management */}
+                <CityManagement />
 
                 {/* Donor Management */}
                 <PendingDonors />
