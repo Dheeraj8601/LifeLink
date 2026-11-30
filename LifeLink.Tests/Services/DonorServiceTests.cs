@@ -1,8 +1,11 @@
-﻿using LifeLink.Application.DTOs.Donors;
+﻿
+using LifeLink.Application.DTOs.Donors;
 using LifeLink.Application.Exceptions;
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Security;
+using LifeLink.Application.Options;
 using LifeLink.Application.Services;
+using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
@@ -11,17 +14,30 @@ namespace LifeLink.Tests.Services;
 public class DonorServiceTests
 {
     private readonly Mock<IDonorRepository> _donorRepositoryMock;
+    private readonly Mock<IDonorCooldownRepository> _donorCooldownRepositoryMock;
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     private readonly Mock<IPasswordHasher> _passwordHasherMock;
     private readonly DonorService _donorService;
 
     public DonorServiceTests()
     {
         _donorRepositoryMock = new Mock<IDonorRepository>();
+        _donorCooldownRepositoryMock = new Mock<IDonorCooldownRepository>();
+        _unitOfWorkMock = new Mock<IUnitOfWork>();
         _passwordHasherMock = new Mock<IPasswordHasher>();
+
+        var cooldownOptions = Options.Create(
+            new DonorCooldownOptions
+            {
+                CooldownDays = 90
+            });
 
         _donorService = new DonorService(
             _donorRepositoryMock.Object,
-            _passwordHasherMock.Object);
+            _donorCooldownRepositoryMock.Object,
+            _unitOfWorkMock.Object,
+            _passwordHasherMock.Object,
+            cooldownOptions);
     }
 
     [Fact]
@@ -98,12 +114,14 @@ public class DonorServiceTests
 
         _donorRepositoryMock
             .Setup(r => r.CityExistsAsync(
-                1, It.IsAny<CancellationToken>()))
+                1,
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         _donorRepositoryMock
             .Setup(r => r.EmailExistsAsync(
-                "test@example.com", It.IsAny<CancellationToken>()))
+                "test@example.com",
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         _passwordHasherMock

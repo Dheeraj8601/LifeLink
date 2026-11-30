@@ -1,27 +1,24 @@
 
-using System.Security.Claims;
-using System.Text;
-using LifeLink.Api.BackgroundJobs;
 using Hangfire;
 using Hangfire.SqlServer;
-
 using LifeLink.Api.Authorization;
+using LifeLink.Api.BackgroundJobs;
 using LifeLink.Api.Hubs;
 using LifeLink.Api.Services;
-
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Security;
 using LifeLink.Application.Interfaces.Services;
+using LifeLink.Application.Options;
 using LifeLink.Application.Services;
-
 using LifeLink.Infrastructure.Data;
 using LifeLink.Infrastructure.Email;
 using LifeLink.Infrastructure.Repositories;
 using LifeLink.Infrastructure.Security;
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -129,6 +126,10 @@ builder.Services.Configure<EmailSettings>(
 
 builder.Services.AddScoped<IEmailService, MailKitEmailService>();
 
+builder.Services.Configure<DonorCooldownOptions>(
+    builder.Configuration.GetSection(
+        DonorCooldownOptions.SectionName));
+
 // --------------------------------------------------
 // 6. Configure Authentication
 // --------------------------------------------------
@@ -198,6 +199,7 @@ builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IDonorInvitationRepository,DonorInvitationRepository>();
 builder.Services.AddScoped<IDonationRepository, DonationRepository>();
+builder.Services.AddScoped<IDonorCooldownRepository, DonorCooldownRepository>();
 
 // --------------------------------------------------
 // 9. Register Application Services

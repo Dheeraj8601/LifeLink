@@ -165,8 +165,8 @@ public class DonorInvitationRepository : IDonorInvitationRepository
     }
 
     public async Task UpdateAsync(
-        DonorInvitation invitation,
-        CancellationToken cancellationToken = default)
+    DonorInvitation invitation,
+    CancellationToken cancellationToken = default)
     {
         var entity = await _context.DonorInvitations
             .FirstOrDefaultAsync(
@@ -177,6 +177,30 @@ public class DonorInvitationRepository : IDonorInvitationRepository
         {
             throw new KeyNotFoundException(
                 $"Invitation with ID {invitation.Id} was not found.");
+        }
+
+        if (invitation.Status == LifeLink.Domain.Enums.DonorInvitationStatus.Accepted)
+        {
+            var donor = await _context.DonorProfiles
+                .FromSqlInterpolated($"""
+                SELECT *
+                FROM dbo.DonorProfiles WITH (UPDLOCK, HOLDLOCK)
+                WHERE Id = {invitation.DonorProfileId}
+                """)
+                .AsTracking()
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (donor is null)
+            {
+                throw new KeyNotFoundException(
+                    "Donor profile was not found.");
+            }
+
+            if (!donor.IsAvailable)
+            {
+                throw new InvalidOperationException(
+                    "You are currently unavailable and cannot accept this invitation.");
+            }
         }
 
         entity.Status = invitation.Status.ToString();
