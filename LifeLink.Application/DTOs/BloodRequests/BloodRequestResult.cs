@@ -14,7 +14,9 @@ public class BloodRequestResult
     public string HospitalName { get; set; } = string.Empty;
 
     public string HospitalAddress { get; set; } = string.Empty;
+
     public decimal? Latitude { get; set; }
+
     public decimal? Longitude { get; set; }
 
     public int UnitsRequired { get; set; }
@@ -24,6 +26,12 @@ public class BloodRequestResult
     public string Status { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; }
+
+    public DateTime ExpiresAt { get; set; }
+
+    public DateTime? ReopenedAt { get; set; }
+
+    public int ReopenCount { get; set; }
 
     public string? Description { get; set; }
 }

@@ -3,16 +3,21 @@ using LifeLink.Application.DTOs.BloodRequests;
 using LifeLink.Application.DTOs.Common;
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Services;
+using LifeLink.Application.Options;
 using LifeLink.Domain.Entities;
 using LifeLink.Domain.Enums;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace LifeLink.Application.Services;
 
 public class BloodRequestService : IBloodRequestService
 {
     private readonly IBloodRequestRepository _repository;
+    private readonly IDonationRepository _donationRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IBloodRequestNotificationScheduler _notificationScheduler;
+    private readonly BloodRequestExpirationOptions _expirationOptions;
     private readonly ILogger<BloodRequestService> _logger;
 
     private static readonly HashSet<string> ValidBloodGroups =
@@ -22,11 +27,17 @@ public class BloodRequestService : IBloodRequestService
 
     public BloodRequestService(
         IBloodRequestRepository repository,
+        IDonationRepository donationRepository,
+        IUnitOfWork unitOfWork,
         IBloodRequestNotificationScheduler notificationScheduler,
+        IOptions<BloodRequestExpirationOptions> expirationOptions,
         ILogger<BloodRequestService> logger)
     {
         _repository = repository;
+        _donationRepository = donationRepository;
+        _unitOfWork = unitOfWork;
         _notificationScheduler = notificationScheduler;
+        _expirationOptions = expirationOptions.Value;
         _logger = logger;
     }
 
@@ -59,14 +70,10 @@ public class BloodRequestService : IBloodRequestService
         }
 
         if (string.IsNullOrWhiteSpace(command.HospitalName))
-        {
             throw new ArgumentException("Hospital name is required.");
-        }
 
         if (string.IsNullOrWhiteSpace(command.HospitalAddress))
-        {
             throw new ArgumentException("Hospital address is required.");
-        }
 
         if (command.Latitude.HasValue != command.Longitude.HasValue)
         {
@@ -104,6 +111,8 @@ public class BloodRequestService : IBloodRequestService
             throw new ArgumentException("Invalid request urgency.");
         }
 
+        var nowUtc = DateTime.UtcNow;
+
         var bloodRequest = new BloodRequest
         {
             RequesterId = command.RequesterId,
@@ -117,17 +126,17 @@ public class BloodRequestService : IBloodRequestService
             Urgency = urgency,
             Status = BloodRequestStatus.Open,
             Description = command.Description?.Trim(),
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = nowUtc,
+            ExpiresAt = nowUtc.AddHours(
+                _expirationOptions.ExpirationHours),
+            ReopenCount = 0
         };
 
-        // 1. Save the blood request first.
         await _repository.AddAsync(
             bloodRequest,
             cancellationToken);
 
-        // 2. Enqueue donor matching as a background job.
-        // A scheduling failure must not make the requester believe
-        // that the already-saved blood request was not created.
+        // Schedule nearby donor matching after saving the request.
         if (bloodRequest.Latitude.HasValue &&
             bloodRequest.Longitude.HasValue)
         {
@@ -138,8 +147,7 @@ public class BloodRequestService : IBloodRequestService
                         bloodRequest.Id);
 
                 _logger.LogInformation(
-                    "Donor notification job {JobId} enqueued for " +
-                    "blood request {BloodRequestId}.",
+                    "Donor notification job {JobId} enqueued for request {RequestId}.",
                     jobId,
                     bloodRequest.Id);
             }
@@ -147,17 +155,9 @@ public class BloodRequestService : IBloodRequestService
             {
                 _logger.LogError(
                     exception,
-                    "Failed to enqueue donor notification job for " +
-                    "blood request {BloodRequestId}.",
+                    "Failed to enqueue donor notifications for request {RequestId}.",
                     bloodRequest.Id);
             }
-        }
-        else
-        {
-            _logger.LogWarning(
-                "Blood request {BloodRequestId} has no coordinates. " +
-                "Donor notification job was not enqueued.",
-                bloodRequest.Id);
         }
 
         return MapToResult(bloodRequest);
@@ -174,48 +174,37 @@ public class BloodRequestService : IBloodRequestService
             cancellationToken);
 
         if (bloodRequest is null)
-        {
             return null;
+
+        // A delayed Hangfire execution must not make an overdue
+        // request visible to donors.
+        if (bloodRequest.IsExpired(DateTime.UtcNow))
+        {
+            if (currentUserRole == "Donor")
+                return null;
+
+            bloodRequest.UpdateStatus(BloodRequestStatus.Expired);
+            await _repository.UpdateAsync(
+                bloodRequest,
+                cancellationToken);
         }
 
         bool hasAccess = currentUserRole switch
         {
             "Requester" => bloodRequest.RequesterId == currentUserId,
 
-            "Donor" => bloodRequest.Status == BloodRequestStatus.Open,
+            "Donor" =>
+                bloodRequest.Status is BloodRequestStatus.Open
+                    or BloodRequestStatus.PartiallyFulfilled,
 
             "Admin" => true,
 
             _ => false
         };
 
-        if (!hasAccess)
-        {
-            return null;
-        }
-
-        return MapToResult(bloodRequest);
-    }
-
-    private static BloodRequestResult MapToResult(
-        BloodRequest bloodRequest)
-    {
-        return new BloodRequestResult
-        {
-            Id = bloodRequest.Id,
-            RequesterId = bloodRequest.RequesterId,
-            CityId = bloodRequest.CityId,
-            BloodGroup = bloodRequest.BloodGroup,
-            HospitalName = bloodRequest.HospitalName,
-            HospitalAddress = bloodRequest.HospitalAddress,
-            Latitude = bloodRequest.Latitude,
-            Longitude = bloodRequest.Longitude,
-            UnitsRequired = bloodRequest.UnitsRequired,
-            Urgency = bloodRequest.Urgency.ToString(),
-            Status = bloodRequest.Status.ToString(),
-            CreatedAt = bloodRequest.CreatedAt,
-            Description = bloodRequest.Description
-        };
+        return hasAccess
+            ? MapToResult(bloodRequest)
+            : null;
     }
 
     public async Task<List<BloodRequestResult>> GetMyBloodRequestsAsync(
@@ -223,16 +212,20 @@ public class BloodRequestService : IBloodRequestService
         CancellationToken cancellationToken = default)
     {
         if (requesterId <= 0)
-        {
             throw new ArgumentException("Invalid requester ID.");
-        }
 
         var requests = await _repository.GetByRequesterIdAsync(
             requesterId,
             cancellationToken);
 
         return requests
-            .Select(MapToResult)
+            .Select(request =>
+            {
+                if (request.IsExpired(DateTime.UtcNow))
+                    request.Status = BloodRequestStatus.Expired;
+
+                return MapToResult(request);
+            })
             .ToList();
     }
 
@@ -264,6 +257,113 @@ public class BloodRequestService : IBloodRequestService
             PageNumber = pagination.PageNumber,
             PageSize = pagination.PageSize,
             TotalCount = totalCount
+        };
+    }
+
+    public async Task<BloodRequestResult> ReopenBloodRequestAsync(
+        int bloodRequestId,
+        int requesterId,
+        CancellationToken cancellationToken = default)
+    {
+        if (bloodRequestId <= 0 || requesterId <= 0)
+            throw new ArgumentException("Invalid request or requester ID.");
+
+        BloodRequest? reopenedRequest = null;
+
+        await _unitOfWork.ExecuteInTransactionAsync(async transactionToken =>
+        {
+            var request = await _repository.GetByIdForUpdateAsync(
+                bloodRequestId,
+                transactionToken);
+
+            if (request is null)
+                throw new KeyNotFoundException("Blood request not found.");
+
+            if (request.RequesterId != requesterId)
+            {
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to reopen this request.");
+            }
+
+            // If the deadline passed but Hangfire has not processed
+            // the request yet, transition it to Expired first.
+            if (request.IsExpired(DateTime.UtcNow))
+            {
+                request.Expire(DateTime.UtcNow);
+
+                await _repository.UpdateAsync(
+                    request,
+                    transactionToken);
+            }
+
+            if (request.Status != BloodRequestStatus.Expired)
+            {
+                throw new InvalidOperationException(
+                    "Only expired blood requests can be reopened.");
+            }
+
+            var confirmedUnits =
+                await _donationRepository.GetConfirmedDonationCountAsync(
+                    bloodRequestId,
+                    transactionToken);
+
+            request.Reopen(
+                DateTime.UtcNow,
+                TimeSpan.FromHours(_expirationOptions.ExpirationHours),
+                confirmedUnits > 0);
+
+            await _repository.UpdateAsync(
+                request,
+                transactionToken);
+
+            reopenedRequest = request;
+        }, cancellationToken);
+
+        if (reopenedRequest is null)
+            throw new InvalidOperationException("Request reopening failed.");
+
+        // Re-notify nearby donors when coordinates are available.
+        if (reopenedRequest.Latitude.HasValue &&
+            reopenedRequest.Longitude.HasValue)
+        {
+            try
+            {
+                _notificationScheduler.EnqueueDonorNotification(
+                    reopenedRequest.Id);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    exception,
+                    "Failed to enqueue donor notifications after reopening request {RequestId}.",
+                    reopenedRequest.Id);
+            }
+        }
+
+        return MapToResult(reopenedRequest);
+    }
+
+    private static BloodRequestResult MapToResult(
+        BloodRequest bloodRequest)
+    {
+        return new BloodRequestResult
+        {
+            Id = bloodRequest.Id,
+            RequesterId = bloodRequest.RequesterId,
+            CityId = bloodRequest.CityId,
+            BloodGroup = bloodRequest.BloodGroup,
+            HospitalName = bloodRequest.HospitalName,
+            HospitalAddress = bloodRequest.HospitalAddress,
+            Latitude = bloodRequest.Latitude,
+            Longitude = bloodRequest.Longitude,
+            UnitsRequired = bloodRequest.UnitsRequired,
+            Urgency = bloodRequest.Urgency.ToString(),
+            Status = bloodRequest.Status.ToString(),
+            CreatedAt = bloodRequest.CreatedAt,
+            ExpiresAt = bloodRequest.ExpiresAt,
+            ReopenedAt = bloodRequest.ReopenedAt,
+            ReopenCount = bloodRequest.ReopenCount,
+            Description = bloodRequest.Description
         };
     }
 }

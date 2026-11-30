@@ -1,0 +1,56 @@
+.request-expiration {
+    margin-top: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid #dbe3ec;
+    border-radius: 0.75rem;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 0.9rem;
+}
+
+.request-expiration-compact {
+    margin-top: 0.75rem;
+    padding: 0.7rem 0.8rem;
+}
+
+.request-expiration-heading,
+.request-expiration-details {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.request-expiration-heading {
+    justify-content: flex-start;
+}
+
+.request-expiration-icon {
+    font-size: 1rem;
+}
+
+.request-expiration-details {
+    margin-top: 0.4rem;
+    color: #64748b;
+    font-size: 0.82rem;
+}
+
+.request-expiration.is-urgent {
+    border-color: #f2cf79;
+    background: #fff9e8;
+}
+
+.request-expiration.is-expired {
+    border-color: #f1aeb5;
+    background: #fff1f2;
+    color: #842029;
+}
+
+.request-expiration.is-expired .request-expiration-details {
+    color: #842029;
+}
+
+.request-reopen-button {
+    margin-top: 0.75rem;
+}

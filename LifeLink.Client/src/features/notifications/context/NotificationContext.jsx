@@ -59,6 +59,7 @@ export const NotificationProvider = ({ children }) => {
     const [responseStatusVersion, setResponseStatusVersion] = useState(0)
     const [invitationVersion, setInvitationVersion] = useState(0)
     const [donationVersion, setDonationVersion] = useState(0)
+    const [bloodRequestVersion, setBloodRequestVersion] = useState(0)
 
     const { isAuthenticated } = useAuth()
 
@@ -135,6 +136,7 @@ export const NotificationProvider = ({ children }) => {
             setResponseStatusVersion(0)
             setInvitationVersion(0)
             setDonationVersion(0)
+            setBloodRequestVersion(0)
             return
         }
 
@@ -198,6 +200,13 @@ export const NotificationProvider = ({ children }) => {
 
             if (donationEvents.includes(eventName)) {
                 setDonationVersion(previous => previous + 1)
+            }
+
+            if (
+                eventName === 'BloodRequestExpiringSoon' ||
+                eventName === 'BloodRequestExpired'
+            ) {
+                setBloodRequestVersion(previous => previous + 1)
             }
         }
 
@@ -267,6 +276,18 @@ export const NotificationProvider = ({ children }) => {
                     'DonationDisputed',
                     payload
                 ),
+
+            BloodRequestExpiringSoon: payload =>
+                handleIncomingNotification(
+                    'BloodRequestExpiringSoon',
+                    payload
+                ),
+
+            BloodRequestExpired: payload =>
+                handleIncomingNotification(
+                    'BloodRequestExpired',
+                    payload
+                ),
         }
 
         Object.entries(eventHandlers).forEach(([eventName, handler]) => {
@@ -294,6 +315,7 @@ export const NotificationProvider = ({ children }) => {
         responseStatusVersion,
         invitationVersion,
         donationVersion,
+        bloodRequestVersion,
         refreshNotifications,
         addNotification,
         markAsRead,
@@ -323,6 +345,9 @@ const getNotificationTitle = (eventName) => {
             'Donation confirmation required',
         DonationConfirmed: 'Donation confirmed',
         DonationDisputed: 'Donation confirmation disputed',
+
+        BloodRequestExpiringSoon: 'Blood request expiring soon',
+        BloodRequestExpired: 'Blood request expired',
     }
 
     return titles[eventName] ?? 'New notification'

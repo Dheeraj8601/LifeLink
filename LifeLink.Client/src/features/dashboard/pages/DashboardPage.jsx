@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
@@ -73,7 +72,7 @@ function DashboardPage() {
     const { user } = useAuth()
     const location = useLocation()
 
-    const { donationVersion } = useNotifications()
+    const { donationVersion, bloodRequestVersion } = useNotifications()
 
     const highlightRequestId =
         location.state?.highlightRequestId
@@ -138,6 +137,7 @@ function DashboardPage() {
     }, [isDonor, donationVersion])
 
     // Load requester blood requests.
+    // bloodRequestVersion changes when an expiration notification arrives.
     useEffect(() => {
         if (!isRequester) {
             setIsLoadingRequests(false)
@@ -172,7 +172,7 @@ function DashboardPage() {
         return () => {
             isMounted = false
         }
-    }, [isRequester])
+    }, [isRequester, bloodRequestVersion])
 
     // Update donor availability.
     const handleAvailabilityChange = async (newAvailability) => {
@@ -250,6 +250,12 @@ function DashboardPage() {
         }
     }
 
+    // Refresh requester requests after reopening.
+    const refreshBloodRequests = async () => {
+        const requests = await bloodRequestService.getMyBloodRequests()
+        setBloodRequests(requests)
+    }
+
     if (isAdmin) {
         return <AdminDashboard />
     }
@@ -271,6 +277,7 @@ function DashboardPage() {
                         isLoading={isLoadingRequests}
                         error={requestsError}
                         highlightRequestId={highlightRequestId}
+                        onRefreshRequests={refreshBloodRequests}
                     />
 
                     {!isLoadingRequests && !requestsError && (

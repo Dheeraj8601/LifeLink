@@ -23,7 +23,11 @@ public static class BloodRequestMapper
             Urgency = domain.Urgency.ToString(),
             Description = domain.Description,
             Status = domain.Status.ToString(),
-            CreatedAt = domain.CreatedAt
+            CreatedAt = domain.CreatedAt,
+            ExpiresAt = domain.ExpiresAt,
+            ReopenedAt = domain.ReopenedAt,
+            ReopenCount = domain.ReopenCount,
+            ExpirationReminderSentAt = domain.ExpirationReminderSentAt
         };
     }
 
@@ -43,7 +47,11 @@ public static class BloodRequestMapper
             Urgency = ParseEnum<RequestUrgency>(entity.Urgency),
             Description = entity.Description,
             Status = ParseEnum<BloodRequestStatus>(entity.Status),
-            CreatedAt = entity.CreatedAt
+            CreatedAt = entity.CreatedAt,
+            ExpiresAt = entity.ExpiresAt,
+            ReopenedAt = entity.ReopenedAt,
+            ReopenCount = entity.ReopenCount,
+            ExpirationReminderSentAt = entity.ExpirationReminderSentAt
         };
     }
 

@@ -53,14 +53,16 @@ public class BloodRequestRepository : IBloodRequestRepository
             : BloodRequestMapper.ToDomain(entity);
     }
 
-    public async Task<BloodRequest?> GetByIdForUpdateAsync(int id,CancellationToken cancellationToken = default)
+    public async Task<BloodRequest?> GetByIdForUpdateAsync(
+        int id,
+        CancellationToken cancellationToken = default)
     {
         var entity = await _context.BloodRequests
             .FromSqlInterpolated($"""
-            SELECT *
-            FROM dbo.BloodRequests WITH (UPDLOCK, HOLDLOCK)
-            WHERE Id = {id}
-            """)
+                SELECT *
+                FROM dbo.BloodRequests WITH (UPDLOCK, HOLDLOCK)
+                WHERE Id = {id}
+                """)
             .AsTracking()
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -106,19 +108,23 @@ public class BloodRequestRepository : IBloodRequestRepository
             .ToList();
     }
 
-    public async Task<(List<DomainBloodRequest> Items, int TotalCount)> GetOpenRequestsAsync(
-        int pageNumber,
-        int pageSize,
-        CancellationToken cancellationToken = default)
+    public async Task<(List<DomainBloodRequest> Items, int TotalCount)>
+        GetOpenRequestsAsync(
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
     {
+        var nowUtc = DateTime.UtcNow;
+
         var query = _context.BloodRequests
             .AsNoTracking()
-            .Where(request => request.Status == "Open");
+            .Where(request =>
+                (request.Status == "Open" ||
+                 request.Status == "PartiallyFulfilled") &&
+                request.ExpiresAt > nowUtc);
 
-        // Count all matching requests before pagination.
         var totalCount = await query.CountAsync(cancellationToken);
 
-        // Retrieve only the requested page.
         var entities = await query
             .OrderByDescending(request => request.CreatedAt)
             .ThenByDescending(request => request.Id)
@@ -149,8 +155,93 @@ public class BloodRequestRepository : IBloodRequestRepository
         }
 
         entity.Status = bloodRequest.Status.ToString();
+        entity.ExpiresAt = bloodRequest.ExpiresAt;
+        entity.ReopenedAt = bloodRequest.ReopenedAt;
+        entity.ReopenCount = bloodRequest.ReopenCount;
+        entity.ExpirationReminderSentAt =
+            bloodRequest.ExpirationReminderSentAt;
 
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<List<DomainBloodRequest>> GetRequestsDueForReminderAsync(
+        DateTime nowUtc,
+        DateTime reminderCutoffUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var entities = await _context.BloodRequests
+            .AsNoTracking()
+            .Where(request =>
+                (request.Status == "Open" ||
+                 request.Status == "PartiallyFulfilled") &&
+                request.ExpiresAt > nowUtc &&
+                request.ExpiresAt <= reminderCutoffUtc &&
+                request.ExpirationReminderSentAt == null)
+            .OrderBy(request => request.ExpiresAt)
+            .ToListAsync(cancellationToken);
+
+        return entities
+            .Select(BloodRequestMapper.ToDomain)
+            .ToList();
+    }
+
+    public async Task<bool> TryMarkExpirationReminderSentAsync(
+        int bloodRequestId,
+        DateTime sentAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var affectedRows = await _context.BloodRequests
+            .Where(request =>
+                request.Id == bloodRequestId &&
+                (request.Status == "Open" ||
+                 request.Status == "PartiallyFulfilled") &&
+                request.ExpiresAt > sentAtUtc &&
+                request.ExpirationReminderSentAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    request => request.ExpirationReminderSentAt,
+                    sentAtUtc),
+                cancellationToken);
+
+        return affectedRows == 1;
+    }
+
+    public async Task<List<DomainBloodRequest>> GetExpiredRequestsAsync(
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var entities = await _context.BloodRequests
+            .AsNoTracking()
+            .Where(request =>
+                (request.Status == "Open" ||
+                 request.Status == "PartiallyFulfilled") &&
+                request.ExpiresAt <= nowUtc)
+            .OrderBy(request => request.ExpiresAt)
+            .ToListAsync(cancellationToken);
+
+        return entities
+            .Select(BloodRequestMapper.ToDomain)
+            .ToList();
+    }
+
+    public async Task<bool> TryExpireAsync(
+        int bloodRequestId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var affectedRows = await _context.BloodRequests
+            .Where(request =>
+                request.Id == bloodRequestId &&
+                (request.Status == "Open" ||
+                 request.Status == "PartiallyFulfilled") &&
+                request.ExpiresAt <= nowUtc)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    request => request.Status,
+                    "Expired"),
+                cancellationToken);
+
+        return affectedRows == 1;
     }
 
     private static Point? CreateLocation(
@@ -158,17 +249,25 @@ public class BloodRequestRepository : IBloodRequestRepository
         decimal? longitude)
     {
         if (latitude is null && longitude is null)
+        {
             return null;
+        }
 
         if (latitude is null || longitude is null)
+        {
             throw new ArgumentException(
                 "Both latitude and longitude must be provided.");
+        }
 
         if (latitude < -90 || latitude > 90)
+        {
             throw new ArgumentOutOfRangeException(nameof(latitude));
+        }
 
         if (longitude < -180 || longitude > 180)
+        {
             throw new ArgumentOutOfRangeException(nameof(longitude));
+        }
 
         return new Point(
             (double)longitude.Value,

@@ -13,6 +13,10 @@ public interface IBloodRequestRepository
         int id,
         CancellationToken cancellationToken = default);
 
+    Task<BloodRequest?> GetByIdForUpdateAsync(
+        int id,
+        CancellationToken cancellationToken = default);
+
     Task<bool> CityExistsAsync(
         int cityId,
         CancellationToken cancellationToken = default);
@@ -34,7 +38,22 @@ public interface IBloodRequestRepository
         BloodRequest bloodRequest,
         CancellationToken cancellationToken = default);
 
-    Task<BloodRequest?> GetByIdForUpdateAsync(
-    int id,
-    CancellationToken cancellationToken = default);
+    Task<List<BloodRequest>> GetRequestsDueForReminderAsync(
+        DateTime nowUtc,
+        DateTime reminderCutoffUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> TryMarkExpirationReminderSentAsync(
+        int bloodRequestId,
+        DateTime sentAtUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<List<BloodRequest>> GetExpiredRequestsAsync(
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> TryExpireAsync(
+        int bloodRequestId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
 }

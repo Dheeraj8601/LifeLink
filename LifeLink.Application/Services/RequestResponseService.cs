@@ -53,6 +53,12 @@ public class RequestResponseService : IRequestResponseService
 
             requesterId = bloodRequest.RequesterId;
 
+            if (bloodRequest.IsExpired(DateTime.UtcNow))
+            {
+                throw new InvalidOperationException(
+                    "This blood request has expired and is no longer accepting responses.");
+            }
+
             if (bloodRequest.Status != BloodRequestStatus.Open &&
                 bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled)
             {
@@ -206,11 +212,12 @@ public class RequestResponseService : IRequestResponseService
                     "You are not authorized to manage this request.");
             }
 
-            if (bloodRequest.Status != BloodRequestStatus.Open &&
-                bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled)
+            if (bloodRequest.IsExpired(DateTime.UtcNow) ||
+                (bloodRequest.Status != BloodRequestStatus.Open &&
+                bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled))
             {
                 throw new InvalidOperationException(
-                    "This blood request is no longer accepting responses.");
+                    "This blood request is no longer accepting response updates.");
             }
 
             var response =
