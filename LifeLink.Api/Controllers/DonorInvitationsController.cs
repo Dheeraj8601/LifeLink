@@ -68,7 +68,7 @@ public class DonorInvitationsController : ControllerBase
         {
             return NotFound(new { message = exception.Message });
         }
-        catch (UnauthorizedAccessException exception)
+        catch (UnauthorizedAccessException)
         {
             return Forbid();
         }

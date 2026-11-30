@@ -52,12 +52,10 @@ public class SignalRNotificationService : INotificationService
             PayloadJson = payloadJson
         };
 
-        // Persist first so the notification survives a browser refresh.
         await _notificationRepository.AddAsync(
             notification,
             cancellationToken);
 
-        // Then deliver the real-time event.
         await _hubContext.Clients
             .Group($"user_{userId}")
             .SendAsync(
@@ -73,10 +71,14 @@ public class SignalRNotificationService : INotificationService
             "NewBloodRequestResponse" => "New donor response",
             "ResponseAccepted" => "Response accepted",
             "ResponseRejected" => "Response rejected",
+            "ResponseWithdrawn" => "Donor withdrew response",
             "NearbyBloodRequest" => "Nearby blood request",
             "DonorInvitationReceived" => "Personal donor invitation",
             "DonorInvitationResponded" => "Donor invitation response",
             "DonorInvitationCancelled" => "Donor invitation cancelled",
+            "DonationAwaitingRequesterConfirmation" => "Donation confirmation required",
+            "DonationConfirmed" => "Donation confirmed",
+            "DonationDisputed" => "Donation confirmation disputed",
             _ => "New notification"
         };
     }
@@ -94,6 +96,9 @@ public class SignalRNotificationService : INotificationService
             "ResponseRejected" =>
                 "Your response to the blood request has been rejected.",
 
+            "ResponseWithdrawn" =>
+                "A donor has withdrawn their response to your blood request.",
+
             "NearbyBloodRequest" =>
                 "A nearby blood request matches your donor profile.",
 
@@ -105,6 +110,15 @@ public class SignalRNotificationService : INotificationService
 
             "DonorInvitationCancelled" =>
                 "A personal donation invitation has been cancelled.",
+
+            "DonationAwaitingRequesterConfirmation" =>
+                "A donor says the donation took place. Please confirm it.",
+
+            "DonationConfirmed" =>
+                "The requester has confirmed your donation.",
+
+            "DonationDisputed" =>
+                "The requester has disputed your donation confirmation.",
 
             _ => "You have received a new notification."
         };

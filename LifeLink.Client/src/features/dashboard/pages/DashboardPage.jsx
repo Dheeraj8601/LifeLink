@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
@@ -13,6 +12,8 @@ import DonorOpenRequests from '../components/DonorOpenRequests'
 import MyResponses from '../components/MyResponses'
 import RequesterInvitations from '../components/RequesterInvitations'
 import DonorInvitations from '../components/DonorInvitations'
+import DonorDonationConfirmation from '../components/DonorDonationConfirmation'
+import RequesterDonationConfirmations from '../components/RequesterDonationConfirmations'
 
 import donorService from '../services/donorService'
 import bloodRequestService from '../../bloodRequests/services/bloodRequestService'
@@ -139,11 +140,17 @@ function DashboardPage() {
                     />
 
                     {!isLoadingRequests && !requestsError && (
-                        <div className="container pb-5">
-                            <RequesterInvitations
+                        <>
+                            <div className="container pb-4">
+                                <RequesterInvitations
+                                    bloodRequests={bloodRequests}
+                                />
+                            </div>
+
+                            <RequesterDonationConfirmations
                                 bloodRequests={bloodRequests}
                             />
-                        </div>
+                        </>
                     )}
                 </>
             ) : (
@@ -282,12 +289,16 @@ function DashboardPage() {
                         </div>
                     )}
 
-                    {/* Invitations received from requesters */}
+                    {/* Existing personal invitation feature */}
                     <DonorInvitations />
 
-                    {/* Existing donor features */}
+                    {/* New: donor reports a completed donation */}
+                    <DonorDonationConfirmation />
+
+                    {/* Existing open blood requests feature */}
                     <DonorOpenRequests />
 
+                    {/* Existing donor responses feature */}
                     <section className="mt-5">
                         <MyResponses />
                     </section>
