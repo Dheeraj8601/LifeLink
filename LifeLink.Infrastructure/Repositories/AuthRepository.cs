@@ -37,4 +37,52 @@ public class AuthRepository : IAuthRepository
             CreatedAt = userEntity.CreatedAt
         };
     }
+
+    public async Task SetPasswordResetTokenAsync(
+        int userId,
+        string tokenHash,
+        DateTime expiresAt,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(
+                u => u.Id == userId,
+                cancellationToken);
+
+        if (user is null)
+            return;
+
+        user.PasswordResetTokenHash = tokenHash;
+        user.PasswordResetTokenExpiresAt = expiresAt;
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> ResetPasswordAsync(
+        string tokenHash,
+        string newPasswordHash,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var affectedRows = await _context.Users
+            .Where(u =>
+                u.PasswordResetTokenHash == tokenHash &&
+                u.PasswordResetTokenExpiresAt != null &&
+                u.PasswordResetTokenExpiresAt > nowUtc)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(
+                        u => u.PasswordHash,
+                        newPasswordHash)
+                    .SetProperty(
+                        u => u.PasswordResetTokenHash,
+                        (string?)null)
+                    .SetProperty(
+                        u => u.PasswordResetTokenExpiresAt,
+                        (DateTime?)null),
+                cancellationToken);
+
+        return affectedRows == 1;
+    }
+
 }

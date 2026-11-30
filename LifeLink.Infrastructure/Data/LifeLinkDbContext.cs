@@ -310,6 +310,12 @@ public partial class LifeLinkDbContext : DbContext
             entity.Property(e => e.PasswordHash).HasMaxLength(500);
             entity.Property(e => e.PhoneNumber).HasMaxLength(20);
             entity.Property(e => e.Role).HasMaxLength(20);
+            entity.Property(e => e.PasswordResetTokenHash).HasMaxLength(64);
+            entity.Property(e => e.PasswordResetTokenExpiresAt).HasColumnType("datetime2");
+
+            entity.HasIndex(
+                e => e.PasswordResetTokenHash,
+                "IX_Users_PasswordResetTokenHash");
         });
 
         OnModelCreatingPartial(modelBuilder);

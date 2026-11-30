@@ -278,6 +278,7 @@ public class BloodRequestService : IBloodRequestService
 
 
 
+
     public async Task<BloodRequestResult> CancelBloodRequestAsync(
         int bloodRequestId,
         int requesterId,
@@ -312,7 +313,7 @@ public class BloodRequestService : IBloodRequestService
 
             var nowUtc = DateTime.UtcNow;
 
-            // Handle expiration separately from cancellation.
+            // An expired request must become Expired, not Cancelled.
             if (request.IsExpired(nowUtc))
             {
                 request.Expire(nowUtc);
@@ -331,7 +332,32 @@ public class BloodRequestService : IBloodRequestService
                     $"A request with status {request.Status} cannot be cancelled.");
             }
 
-            // Update request status.
+            // Collect all affected donors BEFORE modifying their records.
+            var responseDonorIds =
+                await _requestResponseRepository
+                    .GetPendingDonorUserIdsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            var invitationDonorIds =
+                await _donorInvitationRepository
+                    .GetPendingDonorUserIdsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            var donationDonorIds =
+                await _donationRepository
+                    .GetPendingDonationDonorUserIdsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            affectedDonorUserIds = responseDonorIds
+                .Concat(invitationDonorIds)
+                .Concat(donationDonorIds)
+                .Distinct()
+                .ToList();
+
+            // Cancel the blood request.
             request.UpdateStatus(BloodRequestStatus.Cancelled);
 
             await _repository.UpdateAsync(
@@ -351,32 +377,6 @@ public class BloodRequestService : IBloodRequestService
                     .CancelPendingInvitationsByBloodRequestIdAsync(
                         bloodRequestId,
                         transactionToken);
-
-            // Collect all affected donors before changing their records.
-            var responseDonorIds =
-                await _requestResponseRepository
-                    .GetPendingDonorUserIdsByBloodRequestIdAsync(
-                        bloodRequestId,
-                        transactionToken);
-
-            var invitationDonorIds =
-                await _donorInvitationRepository
-                    .GetPendingDonorUserIdsByBloodRequestIdAsync(
-                        bloodRequestId,
-                        transactionToken);
-
-            var donationDonorIds =
-                await _donationRepository
-                    .GetPendingDonationDonorUserIdsByBloodRequestIdAsync(
-                        bloodRequestId,
-                        transactionToken);
-
-            // Merge and remove duplicate user IDs.
-            affectedDonorUserIds = responseDonorIds
-                .Concat(invitationDonorIds)
-                .Concat(donationDonorIds)
-                .Distinct()
-                .ToList();
 
             // Cancel pending donation confirmations.
             var cancelledDonations =
@@ -406,7 +406,7 @@ public class BloodRequestService : IBloodRequestService
                 "This blood request has expired and cannot be cancelled.");
         }
 
-        // Notify affected donors after the transaction commits.
+        // Notify affected donors AFTER the transaction commits.
         foreach (var donorUserId in affectedDonorUserIds)
         {
             try
@@ -418,9 +418,9 @@ public class BloodRequestService : IBloodRequestService
                     {
                         BloodRequestId = bloodRequestId,
                         Message =
-                                "The requester has cancelled this blood request. " +
-                                    "Any pending response, invitation, or donation confirmation " +
-                                    "associated with it is no longer active.",
+                            "The requester has cancelled this blood request. " +
+                            "Any pending response, invitation, or donation confirmation " +
+                            "associated with it is no longer active.",
                         CreatedAt = DateTime.UtcNow
                     },
                     cancellationToken);
@@ -435,11 +435,11 @@ public class BloodRequestService : IBloodRequestService
             }
         }
 
-        // Return the cancelled request, not reopenedRequest.
         return await MapToResultAsync(
             cancelledRequest,
             cancellationToken);
     }
+
 
     public async Task<BloodRequestResult> ReopenBloodRequestAsync(
         int bloodRequestId,
