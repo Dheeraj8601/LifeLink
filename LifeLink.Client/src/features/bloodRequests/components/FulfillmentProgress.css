@@ -1,0 +1,15 @@
+.fulfillment-progress {
+    width: 100%;
+}
+
+.fulfillment-progress .progress {
+    height: 10px;
+    border-radius: 20px;
+    background-color: #e9ecef;
+    overflow: hidden;
+}
+
+.fulfillment-progress .progress-bar {
+    border-radius: 20px;
+    transition: width 0.4s ease;
+}

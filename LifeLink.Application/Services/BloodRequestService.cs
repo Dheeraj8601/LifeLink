@@ -19,7 +19,9 @@ public class BloodRequestService : IBloodRequestService
     private readonly IBloodRequestNotificationScheduler _notificationScheduler;
     private readonly BloodRequestExpirationOptions _expirationOptions;
     private readonly ILogger<BloodRequestService> _logger;
-
+    private readonly IRequestResponseRepository _requestResponseRepository;
+    private readonly IDonorInvitationRepository _donorInvitationRepository;
+    private readonly INotificationService _notificationService;
     private static readonly HashSet<string> ValidBloodGroups =
     [
         "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"
@@ -31,13 +33,19 @@ public class BloodRequestService : IBloodRequestService
         IUnitOfWork unitOfWork,
         IBloodRequestNotificationScheduler notificationScheduler,
         IOptions<BloodRequestExpirationOptions> expirationOptions,
+        IRequestResponseRepository requestResponseRepository,
+        IDonorInvitationRepository donorInvitationRepository,
+        INotificationService notificationService,
         ILogger<BloodRequestService> logger)
     {
         _repository = repository;
         _donationRepository = donationRepository;
         _unitOfWork = unitOfWork;
+        _notificationService = notificationService;
         _notificationScheduler = notificationScheduler;
         _expirationOptions = expirationOptions.Value;
+        _requestResponseRepository = requestResponseRepository;
+        _donorInvitationRepository = donorInvitationRepository;
         _logger = logger;
     }
 
@@ -160,7 +168,7 @@ public class BloodRequestService : IBloodRequestService
             }
         }
 
-        return MapToResult(bloodRequest);
+        return await MapToResultAsync(bloodRequest, cancellationToken);
     }
 
     public async Task<BloodRequestResult?> GetBloodRequestByIdAsync(
@@ -203,7 +211,7 @@ public class BloodRequestService : IBloodRequestService
         };
 
         return hasAccess
-            ? MapToResult(bloodRequest)
+            ? await MapToResultAsync(bloodRequest, cancellationToken)
             : null;
     }
 
@@ -218,16 +226,20 @@ public class BloodRequestService : IBloodRequestService
             requesterId,
             cancellationToken);
 
-        return requests
-            .Select(request =>
-            {
-                if (request.IsExpired(DateTime.UtcNow))
-                    request.Status = BloodRequestStatus.Expired;
+        var results = new List<BloodRequestResult>();
 
-                return MapToResult(request);
-            })
-            .ToList();
+        foreach (var request in requests)
+        {
+            if (request.IsExpired(DateTime.UtcNow))
+                request.Status = BloodRequestStatus.Expired;
+
+            results.Add(
+                await MapToResultAsync(request, cancellationToken));
+        }
+
+        return results;
     }
+
 
     public async Task<PagedResult<BloodRequestResult>> GetOpenRequestsAsync(
         PaginationRequest pagination,
@@ -251,13 +263,182 @@ public class BloodRequestService : IBloodRequestService
                 pagination.PageSize,
                 cancellationToken);
 
+        var mappedResults = await Task.WhenAll(
+            requests.Select(request =>
+                MapToResultAsync(request, cancellationToken)));
+
         return new PagedResult<BloodRequestResult>
         {
-            Items = requests.Select(MapToResult).ToList(),
+            Items = mappedResults.ToList(),
             PageNumber = pagination.PageNumber,
             PageSize = pagination.PageSize,
             TotalCount = totalCount
         };
+    }
+
+
+
+    public async Task<BloodRequestResult> CancelBloodRequestAsync(
+        int bloodRequestId,
+        int requesterId,
+        CancellationToken cancellationToken = default)
+    {
+        if (bloodRequestId <= 0 || requesterId <= 0)
+        {
+            throw new ArgumentException(
+                "Invalid request or requester ID.");
+        }
+
+        BloodRequest? cancelledRequest = null;
+        List<int> affectedDonorUserIds = [];
+
+        await _unitOfWork.ExecuteInTransactionAsync(async transactionToken =>
+        {
+            var request = await _repository.GetByIdForUpdateAsync(
+                bloodRequestId,
+                transactionToken);
+
+            if (request is null)
+            {
+                throw new KeyNotFoundException(
+                    "Blood request not found.");
+            }
+
+            if (request.RequesterId != requesterId)
+            {
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to cancel this blood request.");
+            }
+
+            var nowUtc = DateTime.UtcNow;
+
+            // Handle expiration separately from cancellation.
+            if (request.IsExpired(nowUtc))
+            {
+                request.Expire(nowUtc);
+
+                await _repository.UpdateAsync(
+                    request,
+                    transactionToken);
+
+                return;
+            }
+
+            if (request.Status != BloodRequestStatus.Open &&
+                request.Status != BloodRequestStatus.PartiallyFulfilled)
+            {
+                throw new InvalidOperationException(
+                    $"A request with status {request.Status} cannot be cancelled.");
+            }
+
+            // Update request status.
+            request.UpdateStatus(BloodRequestStatus.Cancelled);
+
+            await _repository.UpdateAsync(
+                request,
+                transactionToken);
+
+            // Withdraw pending donor responses.
+            var withdrawnResponses =
+                await _requestResponseRepository
+                    .WithdrawPendingResponsesByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            // Cancel pending donor invitations.
+            var cancelledInvitations =
+                await _donorInvitationRepository
+                    .CancelPendingInvitationsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            // Collect all affected donors before changing their records.
+            var responseDonorIds =
+                await _requestResponseRepository
+                    .GetPendingDonorUserIdsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            var invitationDonorIds =
+                await _donorInvitationRepository
+                    .GetPendingDonorUserIdsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            var donationDonorIds =
+                await _donationRepository
+                    .GetPendingDonationDonorUserIdsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            // Merge and remove duplicate user IDs.
+            affectedDonorUserIds = responseDonorIds
+                .Concat(invitationDonorIds)
+                .Concat(donationDonorIds)
+                .Distinct()
+                .ToList();
+
+            // Cancel pending donation confirmations.
+            var cancelledDonations =
+                await _donationRepository
+                    .CancelPendingDonationsByBloodRequestIdAsync(
+                        bloodRequestId,
+                        transactionToken);
+
+            _logger.LogInformation(
+                "Blood request {BloodRequestId} cancelled. " +
+                "Withdrawn responses: {WithdrawnResponses}. " +
+                "Cancelled invitations: {CancelledInvitations}. " +
+                "Cancelled donations: {CancelledDonations}.",
+                bloodRequestId,
+                withdrawnResponses,
+                cancelledInvitations,
+                cancelledDonations);
+
+            cancelledRequest = request;
+
+        }, cancellationToken);
+
+        // Expiration was committed independently.
+        if (cancelledRequest is null)
+        {
+            throw new InvalidOperationException(
+                "This blood request has expired and cannot be cancelled.");
+        }
+
+        // Notify affected donors after the transaction commits.
+        foreach (var donorUserId in affectedDonorUserIds)
+        {
+            try
+            {
+                await _notificationService.NotifyUserAsync(
+                    donorUserId,
+                    "BloodRequestCancelled",
+                    new
+                    {
+                        BloodRequestId = bloodRequestId,
+                        Message =
+                                "The requester has cancelled this blood request. " +
+                                    "Any pending response, invitation, or donation confirmation " +
+                                    "associated with it is no longer active.",
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    exception,
+                    "Failed to notify donor {DonorUserId} about cancellation of blood request {BloodRequestId}.",
+                    donorUserId,
+                    bloodRequestId);
+            }
+        }
+
+        // Return the cancelled request, not reopenedRequest.
+        return await MapToResultAsync(
+            cancelledRequest,
+            cancellationToken);
     }
 
     public async Task<BloodRequestResult> ReopenBloodRequestAsync(
@@ -340,12 +521,18 @@ public class BloodRequestService : IBloodRequestService
             }
         }
 
-        return MapToResult(reopenedRequest);
+        return await MapToResultAsync(reopenedRequest, cancellationToken);
     }
 
-    private static BloodRequestResult MapToResult(
-        BloodRequest bloodRequest)
+    private async Task<BloodRequestResult> MapToResultAsync(
+    BloodRequest bloodRequest,
+    CancellationToken cancellationToken = default)
     {
+        var confirmedUnits =
+            await _donationRepository.GetConfirmedDonationCountAsync(
+                bloodRequest.Id,
+                cancellationToken);
+
         return new BloodRequestResult
         {
             Id = bloodRequest.Id,
@@ -357,6 +544,7 @@ public class BloodRequestService : IBloodRequestService
             Latitude = bloodRequest.Latitude,
             Longitude = bloodRequest.Longitude,
             UnitsRequired = bloodRequest.UnitsRequired,
+            ConfirmedUnits = confirmedUnits,
             Urgency = bloodRequest.Urgency.ToString(),
             Status = bloodRequest.Status.ToString(),
             CreatedAt = bloodRequest.CreatedAt,

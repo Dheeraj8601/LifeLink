@@ -271,4 +271,35 @@ public class RequestResponseRepository : IRequestResponseRepository
             ? null
             : RequestResponseMapper.ToDomain(entity);
     }
+
+    public async Task<int> WithdrawPendingResponsesByBloodRequestIdAsync(int bloodRequestId,CancellationToken cancellationToken = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+
+        return await _context.RequestResponses
+            .Where(response =>
+                response.BloodRequestId == bloodRequestId &&
+                response.Status == "Pending")
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(response => response.Status, "Withdrawn")
+                    .SetProperty(response => response.RespondedAt, nowUtc),
+                cancellationToken);
+    }
+
+    public async Task<List<int>> GetPendingDonorUserIdsByBloodRequestIdAsync(
+    int bloodRequestId,
+    CancellationToken cancellationToken = default)
+    {
+        return await (
+            from response in _context.RequestResponses.AsNoTracking()
+            join donor in _context.DonorProfiles.AsNoTracking()
+                on response.DonorId equals donor.Id
+            where response.BloodRequestId == bloodRequestId &&
+                  response.Status == "Pending"
+            select donor.UserId
+        )
+        .Distinct()
+        .ToListAsync(cancellationToken);
+    }
 }

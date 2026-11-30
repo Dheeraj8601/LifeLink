@@ -20,6 +20,7 @@ public class BloodRequestResult
     public decimal? Longitude { get; set; }
 
     public int UnitsRequired { get; set; }
+    public int ConfirmedUnits { get; set; }
 
     public string Urgency { get; set; } = string.Empty;
 

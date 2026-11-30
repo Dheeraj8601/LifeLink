@@ -34,6 +34,10 @@ const getDonationStatus = (status) => {
         return 'Disputed by requester'
     }
 
+    if (normalized === 'cancelled' || normalized === '4') {
+        return 'Cancelled due to request closure'
+    }
+
     return status || 'Unknown'
 }
 
@@ -50,6 +54,10 @@ const getDonationStatusClass = (status) => {
 
     if (normalized === 'pendingrequesterconfirmation') {
         return 'bg-warning text-dark'
+    }
+
+    if (normalized === 'cancelled' || normalized === '4') {
+        return 'bg-secondary'
     }
 
     return 'bg-secondary'
@@ -113,9 +121,9 @@ function DonorDonationConfirmation() {
                     hospitalAddress: response.hospitalAddress,
                     bloodGroup: response.bloodGroup,
                     unitsRequired: response.unitsRequired,
+                    requestStatus: response.requestStatus,
                     source: 'Response',
                 }))
-
             // Only accepted personal invitations are eligible.
             const acceptedInvitations = invitations
                 .filter(invitation =>
@@ -128,24 +136,25 @@ function DonorDonationConfirmation() {
                     bloodGroup: invitation.bloodGroup,
                     unitsRequired: invitation.unitsRequired,
                     source: 'Personal Invitation',
+                    requestStatus: invitation.requestStatus,
                 }))
 
             // A donor may have both an accepted response and an accepted
             // invitation for the same request. Keep only one entry.
             const requestMap = new Map()
 
-            ;[...acceptedResponses, ...acceptedInvitations].forEach(request => {
-                const requestId = Number(request.bloodRequestId)
+                ;[...acceptedResponses, ...acceptedInvitations].forEach(request => {
+                    const requestId = Number(request.bloodRequestId)
 
-                if (!requestId || requestMap.has(requestId)) {
-                    return
-                }
+                    if (!requestId || requestMap.has(requestId)) {
+                        return
+                    }
 
-                requestMap.set(requestId, {
-                    ...request,
-                    bloodRequestId: requestId,
+                    requestMap.set(requestId, {
+                        ...request,
+                        bloodRequestId: requestId,
+                    })
                 })
-            })
 
             setEligibleRequests(Array.from(requestMap.values()))
             setDonations(donorDonations)
@@ -292,6 +301,19 @@ function DonorDonationConfirmation() {
                                         const isProcessing =
                                             processingRequestId === requestId
 
+                                        const normalizedRequestStatus = String(
+                                            request.requestStatus ?? ''
+                                        ).toLowerCase()
+
+                                        const isRequestClosed = [
+                                            'cancelled',
+                                            'expired',
+                                            'fulfilled',
+                                            '3',
+                                            '4',
+                                            '5',
+                                        ].includes(normalizedRequestStatus)
+
                                         return (
                                             <div
                                                 className="col-12 col-lg-6"
@@ -347,32 +369,34 @@ function DonorDonationConfirmation() {
                                                                         existingDonation.status
                                                                     )}`}
                                                                 >
-                                                                    {getDonationStatus(
-                                                                        existingDonation.status
-                                                                    )}
+                                                                    {getDonationStatus(existingDonation.status)}
                                                                 </span>
 
-                                                                <p className="small text-muted mt-2 mb-0">
-                                                                    You have already
-                                                                    submitted a
-                                                                    donation confirmation
-                                                                    for this request.
-                                                                </p>
+                                                                {String(existingDonation.status).toLowerCase() === 'cancelled' ? (
+                                                                    <p className="small text-muted mt-2 mb-0">
+                                                                        This donation confirmation was cancelled because
+                                                                        the blood request was closed.
+                                                                    </p>
+                                                                ) : (
+                                                                    <p className="small text-muted mt-2 mb-0">
+                                                                        You have already submitted a donation confirmation
+                                                                        for this request.
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        ) : isRequestClosed ? (
+                                                            <div className="alert alert-secondary mb-0">
+                                                                This blood request is no longer active. Donation
+                                                                confirmations cannot be submitted.
                                                             </div>
                                                         ) : (
                                                             <button
                                                                 type="button"
                                                                 className="btn btn-danger"
-                                                                onClick={() =>
-                                                                    handleConfirmDonation(
-                                                                        request
-                                                                    )
-                                                                }
+                                                                onClick={() => handleConfirmDonation(request)}
                                                                 disabled={isProcessing}
                                                             >
-                                                                {isProcessing
-                                                                    ? 'Submitting...'
-                                                                    : 'I Have Donated'}
+                                                                {isProcessing ? 'Submitting...' : 'I Have Donated'}
                                                             </button>
                                                         )}
                                                     </div>

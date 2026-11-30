@@ -1,8 +1,11 @@
-﻿using LifeLink.Application.DTOs.Admin;
+﻿using LifeLink.Api.DTOs.Cities;
+using LifeLink.Application.DTOs.Admin;
 using LifeLink.Application.Interfaces.Services;
+using LifeLink.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace LifeLink.Api.Controllers;
 
@@ -12,10 +15,14 @@ namespace LifeLink.Api.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
+    private readonly ICityService _cityService;
 
-    public AdminController(IAdminService adminService)
+    public AdminController(
+        IAdminService adminService,
+        ICityService cityService)
     {
         _adminService = adminService;
+        _cityService = cityService;
     }
 
     [HttpGet("donors/pending")]
@@ -112,5 +119,55 @@ public class AdminController : ControllerBase
             cancellationToken);
 
         return Ok(statistics);
+    }
+
+    [HttpPost("cities")]
+    public async Task<IActionResult> CreateCity(
+    [FromBody] CreateCityRequest request,
+    CancellationToken cancellationToken)
+    {
+        try
+        {
+            var city = await _cityService.CreateAsync(
+                request.Name,
+                request.State,
+                cancellationToken);
+
+            return Created(
+                $"/api/cities",
+                new
+                {
+                    message = "City created successfully.",
+                    city = new
+                    {
+                        city.Id,
+                        city.Name,
+                        city.State
+                    }
+                });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new
+            {
+                message = exception.Message
+            });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new
+            {
+                message = exception.Message
+            });
+        }
+        catch (DbUpdateException)
+        {
+            // Handles a duplicate inserted concurrently,
+            // caught by the database unique constraint.
+            return Conflict(new
+            {
+                message = "This city already exists in the selected state."
+            });
+        }
     }
 }

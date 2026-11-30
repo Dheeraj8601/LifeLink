@@ -20,16 +20,19 @@ public class BloodRequestServiceTests
     private readonly Mock<IBloodRequestNotificationScheduler> _notificationSchedulerMock;
     private readonly Mock<ILogger<BloodRequestService>> _loggerMock;
     private readonly Mock<IDonationRepository> _donationRepositoryMock;
+    private readonly Mock<IRequestResponseRepository> _requestResponseRepositoryMock;
+    private readonly Mock<IDonorInvitationRepository> _donorInvitationRepositoryMock;
+    private readonly Mock<INotificationService> _notificationServiceMock;
     private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     public BloodRequestServiceTests()
     {
         _repositoryMock = new Mock<IBloodRequestRepository>();
-
-        _notificationSchedulerMock =
-            new Mock<IBloodRequestNotificationScheduler>();
-
+        _notificationSchedulerMock = new Mock<IBloodRequestNotificationScheduler>();
         _loggerMock = new Mock<ILogger<BloodRequestService>>();
         _donationRepositoryMock = new Mock<IDonationRepository>();
+        _requestResponseRepositoryMock = new Mock<IRequestResponseRepository>();
+        _donorInvitationRepositoryMock = new Mock<IDonorInvitationRepository>();
+        _notificationServiceMock = new Mock<INotificationService>();
         _unitOfWorkMock = new Mock<IUnitOfWork>();
 
         // Default: requester is valid and active.
@@ -51,7 +54,11 @@ public class BloodRequestServiceTests
     _unitOfWorkMock.Object,
     _notificationSchedulerMock.Object,
     Options.Create(new BloodRequestExpirationOptions()),
+    _requestResponseRepositoryMock.Object,
+    _donorInvitationRepositoryMock.Object,
+    _notificationServiceMock.Object,
     _loggerMock.Object);
+
     }
 
     // Test 1: Valid blood request

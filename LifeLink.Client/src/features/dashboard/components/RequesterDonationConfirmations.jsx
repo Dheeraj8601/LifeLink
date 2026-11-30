@@ -18,6 +18,10 @@ const getDonationStatus = (status) => {
         return 'Disputed'
     }
 
+    if (normalized === 'cancelled' || normalized === '4') {
+        return 'Cancelled due to request closure'
+    }
+
     return status || 'Unknown'
 }
 
@@ -34,6 +38,10 @@ const getDonationStatusClass = (status) => {
 
     if (normalized === 'disputed') {
         return 'bg-danger'
+    }
+
+    if (normalized === 'cancelled' || normalized === '4') {
+        return 'bg-secondary'
     }
 
     return 'bg-secondary'
@@ -242,6 +250,11 @@ function RequesterDonationConfirmations({ bloodRequests = [] }) {
                             'pendingrequesterconfirmation'
                     )
 
+                    const cancelledDonations = donations.filter(
+                        donation =>
+                            String(donation.status).toLowerCase() === 'cancelled'
+                    )
+
                     const isLoading =
                         loadingRequestId === requestId
 
@@ -298,6 +311,16 @@ function RequesterDonationConfirmations({ bloodRequests = [] }) {
                                             <div className="fw-bold">
                                                 {request.status || '--'}
                                             </div>
+                                            {String(request.status).toLowerCase() === 'cancelled' && (
+                                                <div className="alert alert-secondary mt-3 mb-3">
+                                                    <strong>Blood request cancelled.</strong>
+                                                    <p className="mb-0 mt-1">
+                                                        Pending donation confirmations associated with this
+                                                        request have been cancelled. Confirmed donation history
+                                                        has been preserved.
+                                                    </p>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
 
@@ -469,6 +492,13 @@ function RequesterDonationConfirmations({ bloodRequests = [] }) {
                                             confirmation(s) are waiting for
                                             your verification.
                                         </p>
+                                    )}
+                                    {cancelledDonations.length > 0 && (
+                                        <div className="alert alert-secondary mt-3 mb-0">
+                                            {cancelledDonations.length} pending donation
+                                            confirmation(s) were cancelled when this request
+                                            was closed. They remain visible in the donation history.
+                                        </div>
                                     )}
                                 </div>
                             </div>
