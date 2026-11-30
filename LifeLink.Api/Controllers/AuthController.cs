@@ -5,6 +5,7 @@ using LifeLink.Application.Interfaces.Security;
 using LifeLink.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using LifeLink.Api.DTOs.Requesters;
 using LifeLink.Application.Commands.Requesters;
@@ -34,7 +35,11 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request,CancellationToken cancellationToken)
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginPolicy")]
+    public async Task<IActionResult> Login(
+        [FromBody] LoginRequest request,
+        CancellationToken cancellationToken)
     {
         var command = new LoginCommand
         {
@@ -43,7 +48,8 @@ public class AuthController : ControllerBase
         };
 
         var result = await _authService.LoginAsync(
-            command, cancellationToken);
+            command,
+            cancellationToken);
 
         if (result is null)
         {
@@ -63,7 +69,8 @@ public class AuthController : ControllerBase
 
         var cookieOptions = GetAuthCookieOptions();
 
-        cookieOptions.Expires = DateTimeOffset.UtcNow.AddMinutes(expirationMinutes);
+        cookieOptions.Expires =
+            DateTimeOffset.UtcNow.AddMinutes(expirationMinutes);
 
         Response.Cookies.Append(
             "LifeLinkAuth",
@@ -87,8 +94,8 @@ public class AuthController : ControllerBase
     public IActionResult Logout()
     {
         Response.Cookies.Delete(
-                "LifeLinkAuth",
-                GetAuthCookieOptions());
+            "LifeLinkAuth",
+            GetAuthCookieOptions());
 
         return Ok(new
         {
@@ -131,9 +138,11 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register/requester")]
+    [AllowAnonymous]
+    [EnableRateLimiting("RegistrationPolicy")]
     public async Task<IActionResult> RegisterRequester(
-    [FromBody] RegisterRequesterRequest request,
-    CancellationToken cancellationToken)
+        [FromBody] RegisterRequesterRequest request,
+        CancellationToken cancellationToken)
     {
         var command = new RegisterRequesterCommand
         {
@@ -156,27 +165,28 @@ public class AuthController : ControllerBase
                 userId
             });
         }
-        catch (DuplicateEmailException ex)
+        catch (DuplicateEmailException exception)
         {
             return Conflict(new
             {
-                message = ex.Message
+                message = exception.Message
             });
         }
-        catch (CityNotFoundException ex)
+        catch (CityNotFoundException exception)
         {
             return BadRequest(new
             {
-                message = ex.Message
+                message = exception.Message
             });
         }
     }
 
     [HttpPost("forgot-password")]
     [AllowAnonymous]
+    [EnableRateLimiting("ForgotPasswordPolicy")]
     public async Task<IActionResult> ForgotPassword(
-    [FromBody] ForgotPasswordRequest request,
-    CancellationToken cancellationToken)
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
     {
         await _authService.RequestPasswordResetAsync(
             request.Email,
@@ -191,6 +201,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("reset-password")]
     [AllowAnonymous]
+    [EnableRateLimiting("ResetPasswordPolicy")]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequest request,
         CancellationToken cancellationToken)

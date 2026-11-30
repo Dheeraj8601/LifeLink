@@ -1,4 +1,5 @@
 
+using System.Threading.RateLimiting;
 using Hangfire;
 using Hangfire.SqlServer;
 using LifeLink.Api.Authorization;
@@ -15,6 +16,7 @@ using LifeLink.Infrastructure.Email;
 using LifeLink.Infrastructure.Repositories;
 using LifeLink.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -30,10 +32,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 builder.Services.AddControllers();
-
 builder.Services.AddSignalR();
 
-// Configure CORS for React frontend
+// --------------------------------------------------
+// 2. Configure CORS
+// --------------------------------------------------
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactClient", policy =>
@@ -47,7 +51,116 @@ builder.Services.AddCors(options =>
 });
 
 // --------------------------------------------------
-// 2. Configure Database
+// 3. Configure API Rate Limiting
+// --------------------------------------------------
+
+static string GetClientIp(HttpContext context)
+{
+    return context.Connection.RemoteIpAddress?.ToString()
+           ?? "unknown";
+}
+
+builder.Services.AddRateLimiter(options =>
+{
+    // Response when a rate limit is exceeded.
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var response = context.HttpContext.Response;
+
+        response.StatusCode =
+            StatusCodes.Status429TooManyRequests;
+
+        response.ContentType = "application/json";
+
+        var retryAfterSeconds = 60;
+
+        if (context.Lease.TryGetMetadata(
+                MetadataName.RetryAfter,
+                out var retryAfter))
+        {
+            retryAfterSeconds = Math.Max(
+                1,
+                (int)Math.Ceiling(retryAfter.TotalSeconds));
+        }
+
+        response.Headers.RetryAfter =
+            retryAfterSeconds.ToString();
+
+        await response.WriteAsJsonAsync(
+            new
+            {
+                statusCode = 429,
+                message = "Too many requests. Please try again later.",
+                retryAfterSeconds
+            },
+            cancellationToken);
+    };
+
+    // General API limit: 300 requests per minute per IP.
+    options.GlobalLimiter =
+        PartitionedRateLimiter.Create<HttpContext, string>(
+            context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    GetClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 300,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+
+    // Login: 5 attempts per 5 minutes per IP.
+    options.AddPolicy("LoginPolicy", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            GetClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    // Forgot password: 3 requests per hour per IP.
+    options.AddPolicy("ForgotPasswordPolicy", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            GetClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 3,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    // Reset password: 10 attempts per 15 minutes per IP.
+    options.AddPolicy("ResetPasswordPolicy", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            GetClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    // Registration: 5 requests per hour per IP.
+    options.AddPolicy("RegistrationPolicy", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            GetClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
+// --------------------------------------------------
+// 4. Configure Database
 // --------------------------------------------------
 
 var connectionString = builder.Configuration
@@ -61,7 +174,7 @@ builder.Services.AddDbContext<LifeLinkDbContext>(options =>
         sqlOptions => sqlOptions.UseNetTopologySuite()));
 
 // --------------------------------------------------
-// 3. Configure Hangfire Background Jobs
+// 5. Configure Hangfire
 // --------------------------------------------------
 
 builder.Services.AddHangfire(configuration =>
@@ -75,19 +188,13 @@ builder.Services.AddHangfire(configuration =>
             new SqlServerStorageOptions
             {
                 CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
-
-                SlidingInvisibilityTimeout =
-                    TimeSpan.FromMinutes(5),
-
+                SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
                 QueuePollInterval = TimeSpan.Zero,
-
                 UseRecommendedIsolationLevel = true,
-
                 DisableGlobalLocks = true
             });
 });
 
-// Start Hangfire background worker
 builder.Services.AddHangfireServer();
 
 builder.Services.AddScoped<BloodRequestDonorNotificationJob>();
@@ -98,7 +205,7 @@ builder.Services.AddScoped<
     HangfireBloodRequestNotificationScheduler>();
 
 // --------------------------------------------------
-// 4. Configure JWT Settings
+// 6. Configure JWT
 // --------------------------------------------------
 
 builder.Services.Configure<JwtSettings>(
@@ -123,7 +230,7 @@ var signingKey = new SymmetricSecurityKey(
     Encoding.UTF8.GetBytes(jwtSettings.SecretKey));
 
 // --------------------------------------------------
-// 5. Configure Email Settings
+// 7. Configure Email and Application Options
 // --------------------------------------------------
 
 builder.Services.Configure<EmailSettings>(
@@ -144,7 +251,7 @@ builder.Services.Configure<PasswordResetOptions>(
         PasswordResetOptions.SectionName));
 
 // --------------------------------------------------
-// 6. Configure Authentication
+// 8. Configure Authentication
 // --------------------------------------------------
 
 builder.Services
@@ -168,7 +275,6 @@ builder.Services
             RoleClaimType = ClaimTypes.Role
         };
 
-        // Read JWT from HttpOnly cookie.
         options.Events = new JwtBearerEvents
         {
             OnMessageReceived = context =>
@@ -182,7 +288,7 @@ builder.Services
     });
 
 // --------------------------------------------------
-// 7. Configure Authorization
+// 9. Configure Authorization
 // --------------------------------------------------
 
 builder.Services.AddAuthorization(options =>
@@ -198,7 +304,7 @@ builder.Services.AddAuthorization(options =>
 });
 
 // --------------------------------------------------
-// 8. Register Repositories
+// 10. Register Repositories
 // --------------------------------------------------
 
 builder.Services.AddScoped<IDonorRepository, DonorRepository>();
@@ -215,7 +321,7 @@ builder.Services.AddScoped<IDonationRepository, DonationRepository>();
 builder.Services.AddScoped<IDonorCooldownRepository, DonorCooldownRepository>();
 
 // --------------------------------------------------
-// 9. Register Application Services
+// 11. Register Application Services
 // --------------------------------------------------
 
 builder.Services.AddScoped<IDonorService, DonorService>();
@@ -231,20 +337,20 @@ builder.Services.AddScoped<IDonorInvitationService, DonorInvitationService>();
 builder.Services.AddScoped<IDonationService, DonationService>();
 
 // --------------------------------------------------
-// 10. Register Security Services
+// 12. Register Security Services
 // --------------------------------------------------
 
 builder.Services.AddScoped<IPasswordHasher, AspNetPasswordHasher>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 
 // --------------------------------------------------
-// 11. Build Application
+// 13. Build Application
 // --------------------------------------------------
 
 var app = builder.Build();
 
 // --------------------------------------------------
-// 12. Register Blood Request Expiration Recurring Job
+// 14. Configure Blood Request Expiration Job
 // --------------------------------------------------
 
 var expirationOptions = app.Services
@@ -258,8 +364,6 @@ if (expirationOptions.ProcessingIntervalMinutes < 1 ||
         "Blood request expiration processing interval must be between 1 and 59 minutes.");
 }
 
-// Resolve Hangfire's recurring job manager through DI.
-// This avoids accessing the static JobStorage instance.
 var recurringJobManager = app.Services
     .GetRequiredService<IRecurringJobManager>();
 
@@ -269,9 +373,8 @@ recurringJobManager.AddOrUpdate<BloodRequestExpirationJob>(
     Cron.MinuteInterval(
         expirationOptions.ProcessingIntervalMinutes));
 
-
 // --------------------------------------------------
-// 13. Configure HTTP Pipeline
+// 15. Configure HTTP Pipeline
 // --------------------------------------------------
 
 if (app.Environment.IsDevelopment())
@@ -283,13 +386,19 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseRouting();
+
 app.UseCors("ReactClient");
+
+// Rate limiter must execute after routing so endpoint policies
+// can be selected, and before the endpoint executes.
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 // --------------------------------------------------
-// 14. Hangfire Dashboard - Admin Only
+// 16. Hangfire Dashboard
 // --------------------------------------------------
 
 app.UseHangfireDashboard(
@@ -303,7 +412,7 @@ app.UseHangfireDashboard(
     });
 
 // --------------------------------------------------
-// 15. Map Endpoints
+// 17. Map Endpoints
 // --------------------------------------------------
 
 app.MapControllers();
