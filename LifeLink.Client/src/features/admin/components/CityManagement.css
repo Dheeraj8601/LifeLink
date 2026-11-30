@@ -1,0 +1,18 @@
+
+.city-form {
+    background-color: #f8f9fa;
+    padding: 20px;
+    border-radius: 8px;
+}
+
+.city-form .form-label {
+    font-weight: 600;
+}
+
+.city-form .form-control {
+    min-height: 42px;
+}
+
+.city-management-table {
+    width: 100%;
+}
