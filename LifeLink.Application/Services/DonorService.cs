@@ -1,4 +1,5 @@
-﻿using LifeLink.Application.DTOs.Donors;
+﻿
+using LifeLink.Application.DTOs.Donors;
 using LifeLink.Application.Exceptions;
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Security;
@@ -6,6 +7,7 @@ using LifeLink.Application.Interfaces.Services;
 using LifeLink.Application.Models.Donors;
 using LifeLink.Application.Options;
 using LifeLink.Domain.Entities;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace LifeLink.Application.Services;
@@ -17,19 +19,28 @@ public class DonorService : IDonorService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
     private readonly DonorCooldownOptions _cooldownOptions;
+    private readonly IMemoryCache? _memoryCache;
+    private readonly DonorCacheVersion? _cacheVersion;
+
+    private static readonly TimeSpan DonorCacheDuration =
+        TimeSpan.FromSeconds(30);
 
     public DonorService(
         IDonorRepository donorRepository,
         IDonorCooldownRepository donorCooldownRepository,
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
-        IOptions<DonorCooldownOptions> cooldownOptions)
+        IOptions<DonorCooldownOptions> cooldownOptions,
+        IMemoryCache? memoryCache = null,
+        DonorCacheVersion? cacheVersion = null)
     {
         _donorRepository = donorRepository;
         _donorCooldownRepository = donorCooldownRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _cooldownOptions = cooldownOptions.Value;
+        _memoryCache = memoryCache;
+        _cacheVersion = cacheVersion;
 
         if (_cooldownOptions.CooldownDays <= 0)
         {
@@ -49,9 +60,22 @@ public class DonorService : IDonorService
                 nameof(donorId));
         }
 
-        return await _donorRepository.GetByIdAsync(
+        var cacheKey = GetDonorCacheKey($"id:{donorId}");
+
+        if (_memoryCache is not null &&
+            _memoryCache.TryGetValue(cacheKey, out Donor? cachedDonor))
+        {
+            return cachedDonor;
+        }
+
+        var donor = await _donorRepository.GetByIdAsync(
             donorId,
             cancellationToken);
+
+        if (donor is not null)
+            CacheDonor(cacheKey, donor);
+
+        return donor;
     }
 
     public async Task<Donor?> GetDonorByUserIdAsync(
@@ -65,9 +89,22 @@ public class DonorService : IDonorService
                 nameof(userId));
         }
 
-        return await _donorRepository.GetByUserIdAsync(
+        var cacheKey = GetDonorCacheKey($"user:{userId}");
+
+        if (_memoryCache is not null &&
+            _memoryCache.TryGetValue(cacheKey, out Donor? cachedDonor))
+        {
+            return cachedDonor;
+        }
+
+        var donor = await _donorRepository.GetByUserIdAsync(
             userId,
             cancellationToken);
+
+        if (donor is not null)
+            CacheDonor(cacheKey, donor);
+
+        return donor;
     }
 
     public async Task<IReadOnlyList<Donor>> GetAvailableDonorsAsync(
@@ -89,10 +126,34 @@ public class DonorService : IDonorService
                 nameof(bloodGroup));
         }
 
-        return await _donorRepository.GetAvailableDonorsAsync(
+        var normalizedBloodGroup = bloodGroup.Trim().ToUpperInvariant();
+
+        var cacheKey = GetDonorCacheKey(
+            $"available:{cityId}:{normalizedBloodGroup}");
+
+        if (_memoryCache is not null &&
+            _memoryCache.TryGetValue(
+                cacheKey,
+                out IReadOnlyList<Donor>? cachedDonors) &&
+            cachedDonors is not null)
+        {
+            return cachedDonors;
+        }
+
+        var donors = await _donorRepository.GetAvailableDonorsAsync(
             cityId,
-            bloodGroup,
+            normalizedBloodGroup,
             cancellationToken);
+
+        _memoryCache?.Set(
+            cacheKey,
+            donors,
+            new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = DonorCacheDuration
+            });
+
+        return donors;
     }
 
     public async Task<Donor> RegisterDonorAsync(
@@ -145,6 +206,8 @@ public class DonorService : IDonorService
             user,
             donor,
             cancellationToken);
+
+        InvalidateDonorCache();
 
         return donor;
     }
@@ -266,5 +329,29 @@ public class DonorService : IDonorService
                 transactionToken);
 
         }, cancellationToken);
+
+        InvalidateDonorCache();
+    }
+
+    private string GetDonorCacheKey(string key)
+    {
+        var version = _cacheVersion?.Current ?? 0;
+        return $"donors:v{version}:{key}";
+    }
+
+    private void CacheDonor(string key, Donor donor)
+    {
+        _memoryCache?.Set(
+            key,
+            donor,
+            new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = DonorCacheDuration
+            });
+    }
+
+    private void InvalidateDonorCache()
+    {
+        _cacheVersion?.Invalidate();
     }
 }

@@ -1,22 +1,53 @@
-﻿using LifeLink.Application.Interfaces.Repositories;
+﻿
+using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Services;
 using LifeLink.Domain.Entities;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace LifeLink.Application.Services;
 
 public class CityService : ICityService
 {
-    private readonly ICityRepository _cityRepository;
+    private const string AllCitiesCacheKey = "cities:all";
 
-    public CityService(ICityRepository cityRepository)
+    private static readonly TimeSpan CacheDuration =
+        TimeSpan.FromMinutes(10);
+
+    private readonly ICityRepository _cityRepository;
+    private readonly IMemoryCache? _memoryCache;
+
+    public CityService(
+        ICityRepository cityRepository,
+        IMemoryCache? memoryCache = null)
     {
         _cityRepository = cityRepository;
+        _memoryCache = memoryCache;
     }
 
     public async Task<IReadOnlyList<City>> GetAllAsync(
         CancellationToken cancellationToken)
     {
-        return await _cityRepository.GetAllAsync(cancellationToken);
+        if (_memoryCache is not null &&
+            _memoryCache.TryGetValue(
+                AllCitiesCacheKey,
+                out IReadOnlyList<City>? cachedCities) &&
+            cachedCities is not null)
+        {
+            return cachedCities;
+        }
+
+        var cities = await _cityRepository.GetAllAsync(
+            cancellationToken);
+
+        _memoryCache?.Set(
+            AllCitiesCacheKey,
+            cities,
+            new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = CacheDuration
+            });
+
+        return cities;
     }
 
     public async Task<City> CreateAsync(
@@ -50,12 +81,17 @@ public class CityService : ICityService
                 "This city already exists in the selected state.");
         }
 
-        return await _cityRepository.AddAsync(
+        var city = await _cityRepository.AddAsync(
             new City
             {
                 Name = name,
                 State = state
             },
             cancellationToken);
+
+        // The city list is now outdated.
+        _memoryCache?.Remove(AllCitiesCacheKey);
+
+        return city;
     }
 }
