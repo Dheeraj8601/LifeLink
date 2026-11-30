@@ -38,4 +38,12 @@ public interface IDonorInvitationRepository
     Task UpdateAsync(
         DonorInvitation invitation,
         CancellationToken cancellationToken = default);
+
+    Task<int> CancelPendingInvitationsByBloodRequestIdAsync(
+        int bloodRequestId,
+        CancellationToken cancellationToken = default);
+
+    Task<List<int>> GetPendingDonorUserIdsByBloodRequestIdAsync(
+        int bloodRequestId,
+        CancellationToken cancellationToken = default);
 }

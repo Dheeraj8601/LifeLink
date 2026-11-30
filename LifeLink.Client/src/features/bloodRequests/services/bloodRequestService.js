@@ -71,6 +71,14 @@ const bloodRequestService = {
 
         return response.data
     },
+    // Cancel a blood request owned by the logged-in requester
+cancelBloodRequest: async (requestId) => {
+    const response = await apiClient.put(
+        `/blood-requests/${requestId}/cancel`
+    )
+
+    return response.data
+},
 }
 
 export default bloodRequestService

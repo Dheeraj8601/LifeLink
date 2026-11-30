@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import bloodRequestService from '../../bloodRequests/services/bloodRequestService'
 import RequestExpiration from '../../bloodRequests/components/RequestExpiration'
-
+import FulfillmentProgress from '../../bloodRequests/components/FulfillmentProgress'
 function RequesterDashboard({
     bloodRequests,
     isLoading,
@@ -28,7 +28,9 @@ function RequesterDashboard({
     const [reopeningRequestId, setReopeningRequestId] = useState(null)
     const [reopenErrors, setReopenErrors] = useState({})
     const [reopenMessages, setReopenMessages] = useState({})
-
+    const [cancellingRequestId, setCancellingRequestId] = useState(null)
+    const [cancelErrors, setCancelErrors] = useState({})
+    const [cancelMessages, setCancelMessages] = useState({})
     const totalRequests = bloodRequests.length
 
     const openRequests = bloodRequests.filter(
@@ -243,6 +245,55 @@ function RequesterDashboard({
         }
     }
 
+    // Cancel an active blood request
+    const handleCancelRequest = async (requestId) => {
+        const confirmed = window.confirm(
+            'Are you sure you want to cancel this blood request?\n\n' +
+            'Pending donor responses, invitations and donation confirmations ' +
+            'will be cancelled. Confirmed donations will remain in your history.\n\n' +
+            'This action cannot be undone.'
+        )
+
+        if (!confirmed) return
+
+        setCancellingRequestId(requestId)
+
+        setCancelErrors(previous => ({
+            ...previous,
+            [requestId]: null,
+        }))
+
+        setCancelMessages(previous => ({
+            ...previous,
+            [requestId]: null,
+        }))
+
+        try {
+            const result = await bloodRequestService.cancelBloodRequest(requestId)
+
+            setCancelMessages(previous => ({
+                ...previous,
+                [requestId]:
+                    result.message || 'Blood request cancelled successfully.',
+            }))
+
+            // Refresh to display the authoritative server status.
+            if (onRefreshRequests) {
+                await onRefreshRequests()
+            }
+        } catch (error) {
+            setCancelErrors(previous => ({
+                ...previous,
+                [requestId]:
+                    error.response?.data?.message ||
+                    error.message ||
+                    'Unable to cancel this blood request.',
+            }))
+        } finally {
+            setCancellingRequestId(null)
+        }
+    }
+
     const getResponseStatus = (status) => {
         if (typeof status === 'number') {
             switch (status) {
@@ -380,6 +431,15 @@ function RequesterDashboard({
                                     String(request.id) ===
                                     String(highlightRequestId)
 
+                                const normalizedStatus = request.status
+                                    ?.replace(/[\s_-]/g, '')
+                                    .toLowerCase()
+
+                                const canCancelRequest = [
+                                    'open',
+                                    'partiallyfulfilled',
+                                ].includes(normalizedStatus)
+
                                 return (
                                     <div
                                         className="col-12 col-md-6 col-lg-4"
@@ -391,11 +451,10 @@ function RequesterDashboard({
                                         }
                                     >
                                         <div
-                                            className={`requester-request-card card ${
-                                                isHighlighted
-                                                    ? 'request-card-highlight'
-                                                    : ''
-                                            }`}
+                                            className={`requester-request-card card ${isHighlighted
+                                                ? 'request-card-highlight'
+                                                : ''
+                                                }`}
                                         >
                                             <div className="card-body">
 
@@ -426,11 +485,17 @@ function RequesterDashboard({
                                                     {request.hospitalName}
                                                 </p>
 
-                                                {/* Units */}
+                                                {/* Units Required */}
                                                 <p className="mb-2">
                                                     <strong>Units Required:</strong>{' '}
                                                     {request.unitsRequired}
                                                 </p>
+
+                                                {/* Donation Fulfillment Progress */}
+                                                <FulfillmentProgress
+                                                    confirmedUnits={request.confirmedUnits ?? 0}
+                                                    unitsRequired={request.unitsRequired ?? 0}
+                                                />
 
                                                 {/* Urgency */}
                                                 <p className="mb-2">
@@ -463,6 +528,50 @@ function RequesterDashboard({
                                                     expiresAt={request.expiresAt}
                                                     status={request.status}
                                                 />
+
+                                                {/* Cancel active blood request */}
+                                                {/* {['open', 'partiallyfulfilled', 'partially fulfilled'].includes(
+                                                    request.status?.toLowerCase()
+                                                ) && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-outline-danger w-100 mt-3"
+                                                            onClick={() => handleCancelRequest(request.id)}
+                                                            disabled={cancellingRequestId === request.id}
+                                                        >
+                                                            {cancellingRequestId === request.id
+                                                                ? 'Cancelling...'
+                                                                : 'Cancel Blood Request'}
+                                                        </button>
+                                                    )} */}
+
+                                                {/* Cancel active blood request */}
+                                                {canCancelRequest && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-outline-danger w-100 mt-3"
+                                                        onClick={() => handleCancelRequest(request.id)}
+                                                        disabled={cancellingRequestId === request.id}
+                                                    >
+                                                        {cancellingRequestId === request.id
+                                                            ? 'Cancelling...'
+                                                            : 'Cancel Blood Request'}
+                                                    </button>
+                                                )}
+
+                                                {/* Cancellation success */}
+                                                {cancelMessages[request.id] && (
+                                                    <div className="alert alert-success mt-3 mb-0">
+                                                        {cancelMessages[request.id]}
+                                                    </div>
+                                                )}
+
+                                                {/* Cancellation error */}
+                                                {cancelErrors[request.id] && (
+                                                    <div className="alert alert-danger mt-3 mb-0">
+                                                        {cancelErrors[request.id]}
+                                                    </div>
+                                                )}
 
                                                 {/* Reopen expired request */}
                                                 {request.status?.toLowerCase() === 'expired' && (

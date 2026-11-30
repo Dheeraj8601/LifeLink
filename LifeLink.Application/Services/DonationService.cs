@@ -196,6 +196,12 @@ public class DonationService : IDonationService
                     "You are not authorized to confirm this donation.");
             }
 
+            if (bloodRequest.Status == BloodRequestStatus.Cancelled)
+            {
+                throw new InvalidOperationException(
+                    "Donations cannot be confirmed or disputed because this blood request has been cancelled.");
+            }
+
             var donation =
                 await _donationRepository.GetByIdForUpdateAsync(
                     donationId,

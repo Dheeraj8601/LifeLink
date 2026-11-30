@@ -518,4 +518,49 @@ public class BloodRequestsController : ControllerBase
             });
         }
     }
+
+    [HttpPut("{id:int}/cancel")]
+    [Authorize(Policy = "RequesterOnly")]
+    public async Task<IActionResult> CancelBloodRequest(
+    int id,
+    CancellationToken cancellationToken)
+    {
+        var userIdValue = User.FindFirstValue("sub")
+                  ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdValue, out var requesterId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var result = await _bloodRequestService.CancelBloodRequestAsync(
+                id,
+                requesterId,
+                cancellationToken);
+
+            return Ok(new
+            {
+                message = "Blood request cancelled successfully.",
+                request = result
+            });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new { message = exception.Message });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
 }

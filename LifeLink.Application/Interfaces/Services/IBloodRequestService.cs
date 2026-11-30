@@ -28,4 +28,9 @@ public interface IBloodRequestService
         int bloodRequestId,
         int requesterId,
         CancellationToken cancellationToken = default);
+
+    Task<BloodRequestResult> CancelBloodRequestAsync(
+    int bloodRequestId,
+    int requesterId,
+    CancellationToken cancellationToken = default);
 }

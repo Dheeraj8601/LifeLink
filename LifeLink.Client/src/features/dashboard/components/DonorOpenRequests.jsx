@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import donorService from '../services/donorService'
+import FulfillmentProgress from '../../bloodRequests/components/FulfillmentProgress'
 
 function DonorOpenRequests() {
     const [requests, setRequests] = useState([])
@@ -259,17 +260,21 @@ function DonorOpenRequests() {
                                             {request.unitsRequired}
                                         </p>
 
+                                        <FulfillmentProgress
+                                            confirmedUnits={request.confirmedUnits}
+                                            unitsRequired={request.unitsRequired}
+                                        />
+
                                         {/* Urgency */}
                                         <p className="mb-2">
                                             <strong>Urgency:</strong>{' '}
                                             <span
-                                                className={`badge ${
-                                                    request.urgency?.toLowerCase() === 'critical'
+                                                className={`badge ${request.urgency?.toLowerCase() === 'critical'
                                                         ? 'bg-danger'
                                                         : request.urgency?.toLowerCase() === 'urgent'
                                                             ? 'bg-warning text-dark'
                                                             : 'bg-secondary'
-                                                }`}
+                                                    }`}
                                             >
                                                 {request.urgency}
                                             </span>
@@ -302,11 +307,10 @@ function DonorOpenRequests() {
                                         {/* Response Message */}
                                         {responseMessage && (
                                             <div
-                                                className={`alert ${
-                                                    responseMessage.type === 'success'
+                                                className={`alert ${responseMessage.type === 'success'
                                                         ? 'alert-success'
                                                         : 'alert-danger'
-                                                } mt-3 mb-0`}
+                                                    } mt-3 mb-0`}
                                                 role="alert"
                                             >
                                                 {responseMessage.message}
@@ -316,11 +320,10 @@ function DonorOpenRequests() {
                                         {/* Respond Button */}
                                         <button
                                             type="button"
-                                            className={`btn w-100 mt-3 ${
-                                                hasSubmittedResponse
+                                            className={`btn w-100 mt-3 ${hasSubmittedResponse
                                                     ? 'btn-success'
                                                     : 'btn-danger'
-                                            }`}
+                                                }`}
                                             onClick={() =>
                                                 handleRespond(request.id)
                                             }

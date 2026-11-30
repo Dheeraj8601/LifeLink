@@ -105,4 +105,11 @@ public class Donation
                 $"This donation cannot be confirmed or disputed. Current status: {Status}.");
         }
     }
+
+    public void CancelDueToRequestClosure()
+    {
+        EnsurePendingConfirmation();
+
+        Status = DonationStatus.Cancelled;
+    }
 }

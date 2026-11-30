@@ -29,4 +29,38 @@ public class CityRepository : ICityRepository
             State = city.State
         }).ToList();
     }
+
+    public async Task<bool> ExistsAsync(
+        string name,
+        string state,
+        CancellationToken cancellationToken)
+    {
+        return await _context.Cities.AnyAsync(
+            city =>
+                city.Name.ToLower() == name.ToLower() &&
+                city.State.ToLower() == state.ToLower(),
+            cancellationToken);
+    }
+
+    public async Task<City> AddAsync(
+        City city,
+        CancellationToken cancellationToken)
+    {
+        var entity = new LifeLink.Infrastructure.Data.Entities.City
+        {
+            Name = city.Name,
+            State = city.State
+        };
+
+        await _context.Cities.AddAsync(entity, cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new City
+        {
+            Id = entity.Id,
+            Name = entity.Name,
+            State = entity.State
+        };
+    }
 }

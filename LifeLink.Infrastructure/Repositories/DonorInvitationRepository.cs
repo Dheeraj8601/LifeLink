@@ -209,4 +209,35 @@ public class DonorInvitationRepository : IDonorInvitationRepository
 
         await _context.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<int> CancelPendingInvitationsByBloodRequestIdAsync(int bloodRequestId,CancellationToken cancellationToken = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+
+        return await _context.DonorInvitations
+            .Where(invitation =>
+                invitation.BloodRequestId == bloodRequestId &&
+                invitation.Status == "Pending")
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(invitation => invitation.Status, "Cancelled")
+                    .SetProperty(invitation => invitation.CancelledAt, nowUtc),
+                cancellationToken);
+    }
+
+    public async Task<List<int>> GetPendingDonorUserIdsByBloodRequestIdAsync(
+    int bloodRequestId,
+    CancellationToken cancellationToken = default)
+    {
+        return await (
+            from invitation in _context.DonorInvitations.AsNoTracking()
+            join donor in _context.DonorProfiles.AsNoTracking()
+                on invitation.DonorProfileId equals donor.Id
+            where invitation.BloodRequestId == bloodRequestId &&
+                  invitation.Status == "Pending"
+            select donor.UserId
+        )
+        .Distinct()
+        .ToListAsync(cancellationToken);
+    }
 }

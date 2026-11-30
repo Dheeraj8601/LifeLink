@@ -1,9 +1,9 @@
-﻿
-namespace LifeLink.Domain.Enums;
+﻿namespace LifeLink.Domain.Enums;
 
 public enum DonationStatus
 {
     PendingRequesterConfirmation = 1,
     Confirmed = 2,
-    Disputed = 3
+    Disputed = 3,
+    Cancelled = 4
 }

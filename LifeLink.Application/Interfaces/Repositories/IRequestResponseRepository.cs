@@ -70,4 +70,12 @@ public interface IRequestResponseRepository
         int responseId,
         int donorUserId,
         CancellationToken cancellationToken = default);
+
+    Task<int> WithdrawPendingResponsesByBloodRequestIdAsync(
+        int bloodRequestId,
+        CancellationToken cancellationToken = default);
+
+    Task<List<int>> GetPendingDonorUserIdsByBloodRequestIdAsync(
+        int bloodRequestId,
+        CancellationToken cancellationToken = default);
 }

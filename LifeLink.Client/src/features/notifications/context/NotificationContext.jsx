@@ -52,6 +52,7 @@ const donationEvents = [
     'DonationAwaitingRequesterConfirmation',
     'DonationConfirmed',
     'DonationDisputed',
+    'BloodRequestCancelled',
 ]
 
 export const NotificationProvider = ({ children }) => {
@@ -204,7 +205,8 @@ export const NotificationProvider = ({ children }) => {
 
             if (
                 eventName === 'BloodRequestExpiringSoon' ||
-                eventName === 'BloodRequestExpired'
+                eventName === 'BloodRequestExpired' ||
+                eventName === 'BloodRequestCancelled'
             ) {
                 setBloodRequestVersion(previous => previous + 1)
             }
@@ -288,6 +290,12 @@ export const NotificationProvider = ({ children }) => {
                     'BloodRequestExpired',
                     payload
                 ),
+
+            BloodRequestCancelled: payload =>
+                handleIncomingNotification(
+                    'BloodRequestCancelled',
+                    payload
+                ),
         }
 
         Object.entries(eventHandlers).forEach(([eventName, handler]) => {
@@ -336,7 +344,7 @@ const getNotificationTitle = (eventName) => {
         ResponseRejected: 'Response rejected',
         ResponseWithdrawn: 'Donor withdrew response',
         NearbyBloodRequest: 'Nearby blood request',
-
+        BloodRequestCancelled: 'Blood request cancelled',
         DonorInvitationReceived: 'New blood donation invitation',
         DonorInvitationResponded: 'Donor invitation response',
         DonorInvitationCancelled: 'Donor invitation cancelled',
