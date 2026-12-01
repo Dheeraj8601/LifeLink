@@ -255,7 +255,7 @@ LifeLink/
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/Dheeraj8601/LifeLink.git
 cd LifeLink
 ```
 
