@@ -373,6 +373,11 @@ builder.Services.AddScoped<IChatbotService, ChatbotService>();
 // AI Services
 builder.Services.AddHttpClient<IBloodRequestAIService,OllamaAIProvider>();
 
+// Donor AI Agent
+builder.Services.AddScoped<IDonorAgentService, DonorAgentService>();
+builder.Services.AddScoped<IDonorAgentToolService, DonorAgentToolService>();
+builder.Services.AddHttpClient<IDonorAgentProvider, OllamaDonorAgentProvider>();
+
 // --------------------------------------------------
 // 12. Register Security Services
 // --------------------------------------------------

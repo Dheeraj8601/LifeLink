@@ -6,7 +6,7 @@ import Footer from '../../../components/layout/Footer'
 
 import { useAuth } from '../../authentication/context/AuthContext'
 import { useNotifications } from '../../notifications/context/NotificationContext'
-
+import DonorAIAssistant from '../../donorAgent/components/DonorAIAssistant'
 import DashboardCard from '../components/DashboardCard'
 import RequesterDashboard from '../components/RequesterDashboard'
 import DonorOpenRequests from '../components/DonorOpenRequests'
@@ -77,11 +77,14 @@ function DashboardPage() {
     const highlightRequestId =
         location.state?.highlightRequestId
 
-    const userRole = user?.Role || user?.role
+    // Normalize the role because the API may return different casing.
+    const userRole = String(user?.Role ?? user?.role ?? '')
+        .trim()
+        .toLowerCase()
 
-    const isAdmin = userRole === 'Admin'
-    const isDonor = userRole === 'Donor'
-    const isRequester = userRole === 'Requester'
+    const isAdmin = userRole === 'admin'
+    const isDonor = userRole === 'donor'
+    const isRequester = userRole === 'requester'
 
     const [donorProfile, setDonorProfile] = useState(null)
     const [isLoadingProfile, setIsLoadingProfile] = useState(true)
@@ -270,6 +273,9 @@ function DashboardPage() {
         <>
             <Navbar />
 
+            {/* Donor AI Assistant is mounted independently of dashboard content. */}
+            {isDonor && <DonorAIAssistant />}
+
             {isRequester ? (
                 <>
                     <RequesterDashboard
@@ -313,19 +319,17 @@ function DashboardPage() {
                             </span>
 
                             <div
-                                className={`availability-switch ${
-                                    donorProfile?.isAvailable
-                                        ? 'status-available'
-                                        : 'status-unavailable'
-                                }`}
+                                className={`availability-switch ${donorProfile?.isAvailable
+                                    ? 'status-available'
+                                    : 'status-unavailable'
+                                    }`}
                             >
                                 <button
                                     type="button"
-                                    className={`availability-option ${
-                                        donorProfile?.isAvailable
-                                            ? 'active'
-                                            : ''
-                                    }`}
+                                    className={`availability-option ${donorProfile?.isAvailable
+                                        ? 'active'
+                                        : ''
+                                        }`}
                                     onClick={() =>
                                         handleAvailabilityChange(true)
                                     }
@@ -348,12 +352,11 @@ function DashboardPage() {
 
                                 <button
                                     type="button"
-                                    className={`availability-option ${
-                                        donorProfile &&
+                                    className={`availability-option ${donorProfile &&
                                         !donorProfile.isAvailable
-                                            ? 'active'
-                                            : ''
-                                    }`}
+                                        ? 'active'
+                                        : ''
+                                        }`}
                                     onClick={() =>
                                         handleAvailabilityChange(false)
                                     }
@@ -466,11 +469,10 @@ function DashboardPage() {
                                             </div>
 
                                             <span
-                                                className={`badge ${
-                                                    isInCooldown
-                                                        ? 'bg-warning text-dark'
-                                                        : 'bg-success'
-                                                }`}
+                                                className={`badge ${isInCooldown
+                                                    ? 'bg-warning text-dark'
+                                                    : 'bg-success'
+                                                    }`}
                                             >
                                                 {isInCooldown
                                                     ? 'Cooldown Active'
