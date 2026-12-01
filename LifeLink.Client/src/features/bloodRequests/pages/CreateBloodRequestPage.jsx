@@ -1,13 +1,11 @@
+
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import MainLayout from '../../../components/layout/MainLayout'
 import cityService from '../../../core/services/cityService'
 import bloodRequestService from '../services/bloodRequestService'
 import './BloodRequestPage.css'
 
 const CreateBloodRequestPage = () => {
-    const navigate = useNavigate()
-
     const [cities, setCities] = useState([])
     const [loadingCities, setLoadingCities] = useState(true)
     const [cityError, setCityError] = useState('')
@@ -18,6 +16,13 @@ const CreateBloodRequestPage = () => {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [submitError, setSubmitError] = useState('')
     const [successMessage, setSuccessMessage] = useState('')
+
+    // AI Blood Request Assistant
+    const [aiDescription, setAiDescription] = useState('')
+    const [isExtracting, setIsExtracting] = useState(false)
+    const [aiError, setAiError] = useState('')
+    const [aiSuccess, setAiSuccess] = useState('')
+    const [aiExtraction, setAiExtraction] = useState(null)
 
     const [formData, setFormData] = useState({
         bloodGroup: '',
@@ -31,6 +36,7 @@ const CreateBloodRequestPage = () => {
         description: '',
     })
 
+    // Handle existing form changes
     const handleChange = (e) => {
         const { name, value } = e.target
 
@@ -40,6 +46,81 @@ const CreateBloodRequestPage = () => {
         }))
     }
 
+    // Extract blood request details using AI
+
+    const handleAIExtraction = async (e) => {
+    e.preventDefault()
+
+    setAiError('')
+    setAiSuccess('')
+    setAiExtraction(null)
+
+    if (!aiDescription.trim()) {
+        setAiError('Please describe your blood requirement.')
+        return
+    }
+
+    setIsExtracting(true)
+
+    try {
+        const result = await bloodRequestService.extractBloodRequest(
+            aiDescription.trim()
+        )
+
+        // Check the actual response received by React
+        console.log('AI RESPONSE:', result)
+
+        console.log('AVAILABLE CITIES:', cities)
+
+        const matchedCity = result.cityName
+            ? cities.find(
+                (city) =>
+                    city.name?.trim().toLowerCase() ===
+                    result.cityName.trim().toLowerCase()
+            )
+            : null
+
+        console.log('MATCHED CITY:', matchedCity)
+
+        setAiExtraction(result)
+
+        setFormData((previousData) => {
+            const updatedData = {
+                ...previousData,
+                bloodGroup: result.bloodGroup ?? previousData.bloodGroup,
+                unitsRequired: result.unitsRequired ?? previousData.unitsRequired,
+                urgency: result.urgency ?? previousData.urgency,
+                hospitalName: result.hospitalName ?? previousData.hospitalName,
+                hospitalAddress: result.hospitalAddress ?? previousData.hospitalAddress,
+                cityId: matchedCity
+                    ? String(matchedCity.id)
+                    : previousData.cityId,
+            }
+
+            console.log('UPDATED FORM DATA:', updatedData)
+
+            return updatedData
+        })
+
+        setAiSuccess(
+            'Details extracted successfully. Please review and complete the form.'
+        )
+
+    } catch (error) {
+        console.error('AI extraction failed:', error)
+
+        setAiError(
+            error.response?.data?.message ||
+            error.message ||
+            'Unable to extract details. Please try again.'
+        )
+    } finally {
+        setIsExtracting(false)
+    }
+}
+
+
+    // Get current location
     const handleGetLocation = () => {
         if (!navigator.geolocation) {
             setLocationMessage(
@@ -84,7 +165,7 @@ const CreateBloodRequestPage = () => {
         )
     }
 
-    // Submit blood request
+    // Submit blood request using the existing API
     const handleSubmit = async (e) => {
         e.preventDefault()
 
@@ -147,11 +228,18 @@ const CreateBloodRequestPage = () => {
                 description: '',
             })
 
+            // Reset AI state after successful creation
+            setAiDescription('')
+            setAiExtraction(null)
+            setAiSuccess('')
+            setAiError('')
+
             setLocationMessage('')
         } catch (error) {
             console.error('Blood request creation failed:', error)
 
             setSubmitError(
+                error.response?.data?.message ||
                 error.message ||
                 'Failed to create blood request. Please try again.'
             )
@@ -160,6 +248,7 @@ const CreateBloodRequestPage = () => {
         }
     }
 
+    // Load cities
     useEffect(() => {
         const loadCities = async () => {
             try {
@@ -207,6 +296,131 @@ const CreateBloodRequestPage = () => {
                                         {successMessage}
                                     </div>
                                 )}
+
+                                {/* ================================== */}
+                                {/* AI BLOOD REQUEST ASSISTANT - TOP   */}
+                                {/* ================================== */}
+
+                                <section className="blood-request-section">
+                                    <h5 className="blood-request-section-title">
+                                        ✨ AI Blood Request Assistant
+                                    </h5>
+
+                                    <p className="text-muted small">
+                                        Describe your blood requirement in simple language.
+                                        AI will extract the details and populate the form for you.
+                                    </p>
+
+                                    <form onSubmit={handleAIExtraction}>
+                                        <div className="mb-3">
+                                            <label className="form-label">
+                                                Describe your requirement
+                                            </label>
+
+                                            <textarea
+                                                className="form-control"
+                                                rows="4"
+                                                maxLength="2000"
+                                                placeholder="Example: We urgently need 2 units of O positive blood at Manipal Hospital tomorrow."
+                                                value={aiDescription}
+                                                onChange={(e) => setAiDescription(e.target.value)}
+                                                disabled={isExtracting}
+                                            />
+
+                                            <small className="text-muted">
+                                                {aiDescription.length}/2000 characters
+                                            </small>
+                                        </div>
+
+                                        {aiError && (
+                                            <div
+                                                className="alert alert-danger blood-request-alert"
+                                                role="alert"
+                                            >
+                                                {aiError}
+                                            </div>
+                                        )}
+
+                                        {aiSuccess && (
+                                            <div
+                                                className="alert alert-success blood-request-alert"
+                                                role="alert"
+                                            >
+                                                {aiSuccess}
+                                            </div>
+                                        )}
+
+                                        <button
+                                            type="submit"
+                                            className="btn btn-outline-primary w-100"
+                                            disabled={isExtracting || !aiDescription.trim()}
+                                        >
+                                            {isExtracting
+                                                ? '✨ Extracting Details...'
+                                                : '✨ Extract Details with AI'}
+                                        </button>
+                                    </form>
+
+                                    {/* AI Extraction Result */}
+                                    {aiExtraction && (
+                                        <div className="mt-3">
+                                            <div className="alert alert-info mb-0">
+                                                <strong>
+                                                    AI extraction completed
+                                                </strong>
+
+                                                <p className="small mb-2 mt-1">
+                                                    Review the populated fields below and correct
+                                                    anything that is inaccurate.
+                                                </p>
+
+                                                {aiExtraction.missingFields?.length > 0 && (
+                                                    <div className="mt-2">
+                                                        <strong>
+                                                            Information still required:
+                                                        </strong>
+
+                                                        <ul className="mb-0">
+                                                            {aiExtraction.missingFields.map((field) => (
+                                                                <li key={field}>
+                                                                    {field
+                                                                        .replace(/([A-Z])/g, ' $1')
+                                                                        .replace(/^./, (char) =>
+                                                                            char.toUpperCase()
+                                                                        )}
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </div>
+                                                )}
+
+                                                {aiExtraction.clarificationQuestion && (
+                                                    <p className="mt-2 mb-0">
+                                                        {aiExtraction.clarificationQuestion}
+                                                    </p>
+                                                )}
+
+                                                {aiExtraction.requiredDate && (
+                                                    <p className="mt-2 mb-0">
+                                                        <strong>
+                                                            AI interpreted required date:
+                                                        </strong>{' '}
+                                                        {aiExtraction.requiredDate}
+                                                    </p>
+                                                )}
+
+                                                <small className="d-block mt-3">
+                                                    AI-generated information may be inaccurate.
+                                                    Verify all details before submitting.
+                                                </small>
+                                            </div>
+                                        </div>
+                                    )}
+                                </section>
+
+                                {/* ================================== */}
+                                {/* EXISTING BLOOD REQUEST FORM        */}
+                                {/* ================================== */}
 
                                 {/* Blood Details */}
                                 <section className="blood-request-section">
