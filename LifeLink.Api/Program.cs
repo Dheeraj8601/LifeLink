@@ -359,6 +359,7 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<INotificationQueryService, NotificationQueryService>();
 builder.Services.AddScoped<IDonorInvitationService, DonorInvitationService>();
 builder.Services.AddScoped<IDonationService, DonationService>();
+builder.Services.AddScoped<IChatbotService, ChatbotService>();
 
 // --------------------------------------------------
 // 12. Register Security Services
