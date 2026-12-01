@@ -241,6 +241,7 @@ public class BloodRequestService : IBloodRequestService
     }
 
 
+
     public async Task<PagedResult<BloodRequestResult>> GetOpenRequestsAsync(
         PaginationRequest pagination,
         CancellationToken cancellationToken = default)
@@ -263,18 +264,26 @@ public class BloodRequestService : IBloodRequestService
                 pagination.PageSize,
                 cancellationToken);
 
-        var mappedResults = await Task.WhenAll(
-            requests.Select(request =>
-                MapToResultAsync(request, cancellationToken)));
+        var mappedResults = new List<BloodRequestResult>();
+
+        foreach (var request in requests)
+        {
+            var mappedResult = await MapToResultAsync(
+                request,
+                cancellationToken);
+
+            mappedResults.Add(mappedResult);
+        }
 
         return new PagedResult<BloodRequestResult>
         {
-            Items = mappedResults.ToList(),
+            Items = mappedResults,
             PageNumber = pagination.PageNumber,
             PageSize = pagination.PageSize,
             TotalCount = totalCount
         };
     }
+
 
 
 
