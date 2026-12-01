@@ -22,6 +22,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
 using System.Text;
+using LifeLink.Infrastructure.AI;
 using LifeLink.Api.Health;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -275,6 +276,14 @@ builder.Services.Configure<PasswordResetOptions>(
         PasswordResetOptions.SectionName));
 
 // --------------------------------------------------
+// Ollama AI Configuration
+// --------------------------------------------------
+
+builder.Services.Configure<OllamaSettings>(
+    builder.Configuration.GetSection(
+        OllamaSettings.SectionName));
+
+// --------------------------------------------------
 // 8. Configure Authentication
 // --------------------------------------------------
 
@@ -360,6 +369,9 @@ builder.Services.AddScoped<INotificationQueryService, NotificationQueryService>(
 builder.Services.AddScoped<IDonorInvitationService, DonorInvitationService>();
 builder.Services.AddScoped<IDonationService, DonationService>();
 builder.Services.AddScoped<IChatbotService, ChatbotService>();
+
+// AI Services
+builder.Services.AddHttpClient<IBloodRequestAIService,OllamaAIProvider>();
 
 // --------------------------------------------------
 // 12. Register Security Services
