@@ -302,7 +302,9 @@ public class DonorRepository : IDonorRepository
         // SQL Server geography STDistance returns metres.
         var radiusMeters = radiusKm * 1000;
 
-        var query = _context.DonorProfiles
+        var currentTime = DateTime.UtcNow;
+
+        var query = GetDonorsWithoutActiveCommitments(currentTime)
             .AsNoTracking()
             .Where(d =>
                 compatibleBloodGroups.Contains(d.BloodGroup) &&
@@ -437,16 +439,16 @@ public class DonorRepository : IDonorRepository
 
         var radiusMeters = radiusKm * 1000;
 
-        var eligibleDonors = _context.DonorProfiles
+        var currentTime = DateTime.UtcNow;
+
+        var eligibleDonors = GetDonorsWithoutActiveCommitments(currentTime)
             .AsNoTracking()
             .Where(donor =>
                 donor.IsAvailable &&
                 donor.IsVerified &&
                 donor.Location != null &&
                 compatibleBloodGroups.Contains(donor.BloodGroup) &&
-                donor.Location.Distance(requestLocation) <= radiusMeters &&
-                !donor.RequestResponses.Any(response =>
-                    response.Status == "Accepted"));
+                donor.Location.Distance(requestLocation) <= radiusMeters);
 
         return await eligibleDonors
             .OrderBy(donor =>
@@ -486,7 +488,9 @@ public class DonorRepository : IDonorRepository
             SRID = 4326
         };
 
-        var donor = await _context.DonorProfiles
+        var currentTime = DateTime.UtcNow;
+
+        var donor = await GetDonorsWithoutActiveCommitments(currentTime)
             .AsNoTracking()
             .Include(d => d.City)
             .Include(d => d.User)
@@ -519,4 +523,49 @@ public class DonorRepository : IDonorRepository
         return donor;
     }
 
+    private IQueryable<Data.Entities.DonorProfile>
+    GetDonorsWithoutActiveCommitments(DateTime currentTime)
+    {
+        return _context.DonorProfiles
+            .Where(donor =>
+
+                // No active accepted request response.
+                !_context.RequestResponses.Any(response =>
+                    response.DonorId == donor.Id &&
+                    response.Status == "Accepted" &&
+
+                    _context.BloodRequests.Any(request =>
+                        request.Id == response.BloodRequestId &&
+                        (request.Status == "Open" ||
+                         request.Status == "PartiallyFulfilled") &&
+                        request.ExpiresAt > currentTime) &&
+
+                    !_context.Donations.Any(donation =>
+                        donation.BloodRequestId == response.BloodRequestId &&
+                        donation.DonorProfileId == donor.Id &&
+                        (donation.Status == "Confirmed" ||
+                         donation.Status == "Disputed" ||
+                         donation.Status == "Cancelled"))
+                ) &&
+
+                // No active accepted invitation.
+                !_context.DonorInvitations.Any(invitation =>
+                    invitation.DonorProfileId == donor.Id &&
+                    invitation.Status == "Accepted" &&
+
+                    _context.BloodRequests.Any(request =>
+                        request.Id == invitation.BloodRequestId &&
+                        (request.Status == "Open" ||
+                         request.Status == "PartiallyFulfilled") &&
+                        request.ExpiresAt > currentTime) &&
+
+                    !_context.Donations.Any(donation =>
+                        donation.BloodRequestId == invitation.BloodRequestId &&
+                        donation.DonorProfileId == donor.Id &&
+                        (donation.Status == "Confirmed" ||
+                         donation.Status == "Disputed" ||
+                         donation.Status == "Cancelled"))
+                )
+            );
+    }
 }
