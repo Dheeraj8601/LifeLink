@@ -46,9 +46,9 @@ public interface IRequestResponseRepository
 
     // Checks whether the donor has another accepted commitment.
     Task<bool> HasOtherActiveCommitmentAsync(
-        int donorId,
-        int excludedResponseId,
-        CancellationToken cancellationToken = default);
+    int donorId,
+    int? excludedResponseId = null,
+    CancellationToken cancellationToken = default);
 
     Task<string?> GetEligibleDonorBloodGroupAsync(
     int userId,

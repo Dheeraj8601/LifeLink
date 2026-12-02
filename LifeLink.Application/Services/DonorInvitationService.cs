@@ -13,17 +13,20 @@ public class DonorInvitationService : IDonorInvitationService
     private readonly IDonorRepository _donorRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly INotificationService _notificationService;
+    private readonly IRequestResponseRepository _responseRepository;
 
     public DonorInvitationService(
-        IDonorInvitationRepository invitationRepository,
-        IBloodRequestRepository bloodRequestRepository,
-        IDonorRepository donorRepository,
-        IUnitOfWork unitOfWork,
-        INotificationService notificationService)
+    IDonorInvitationRepository invitationRepository,
+    IBloodRequestRepository bloodRequestRepository,
+    IDonorRepository donorRepository,
+    IRequestResponseRepository responseRepository,
+    IUnitOfWork unitOfWork,
+    INotificationService notificationService)
     {
         _invitationRepository = invitationRepository;
         _bloodRequestRepository = bloodRequestRepository;
         _donorRepository = donorRepository;
+        _responseRepository = responseRepository;
         _unitOfWork = unitOfWork;
         _notificationService = notificationService;
     }
@@ -186,10 +189,10 @@ public class DonorInvitationService : IDonorInvitationService
     }
 
     public async Task RespondToInvitationAsync(
-        int invitationId,
-        int donorUserId,
-        bool accept,
-        CancellationToken cancellationToken = default)
+    int invitationId,
+    int donorUserId,
+    bool accept,
+    CancellationToken cancellationToken = default)
     {
         if (invitationId <= 0 || donorUserId <= 0)
             throw new ArgumentException("Invalid invitation or donor ID.");
@@ -226,11 +229,6 @@ public class DonorInvitationService : IDonorInvitationService
                     "You cannot respond to this invitation.");
             }
 
-            if (accept)
-                invitation.Accept();
-            else
-                invitation.Decline();
-
             var bloodRequest =
                 await _bloodRequestRepository.GetByIdAsync(
                     invitation.BloodRequestId,
@@ -239,13 +237,56 @@ public class DonorInvitationService : IDonorInvitationService
             if (bloodRequest is null)
                 throw new KeyNotFoundException("Blood request not found.");
 
-            if (accept &&
-                    (bloodRequest.IsExpired(DateTime.UtcNow) ||
-                    (bloodRequest.Status != BloodRequestStatus.Open &&
-                    bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled)))
+            if (accept)
             {
-                throw new InvalidOperationException(
-                    "This blood request has expired and the invitation can no longer be accepted.");
+                // 1. Ensure the blood request is still accepting donations.
+                if (bloodRequest.IsExpired(DateTime.UtcNow) ||
+                    (bloodRequest.Status != BloodRequestStatus.Open &&
+                     bloodRequest.Status != BloodRequestStatus.PartiallyFulfilled))
+                {
+                    throw new InvalidOperationException(
+                        "This blood request has expired and the invitation can no longer be accepted.");
+                }
+
+                // 2. Acquire the shared donor lock.
+                // This serializes invitation acceptance with request-response acceptance.
+                await _responseRepository.LockDonorForCommitmentAsync(
+                    invitation.DonorProfileId,
+                    transactionToken);
+
+                // 3. Revalidate donor eligibility.
+                var isEligible =
+                    await _responseRepository.IsDonorEligibleForAcceptanceAsync(
+                        invitation.DonorProfileId,
+                        transactionToken);
+
+                if (!isEligible)
+                {
+                    throw new InvalidOperationException(
+                        "You are no longer eligible to accept this invitation. " +
+                        "Your donor profile must be verified and available.");
+                }
+
+                // 4. Check all other active commitments.
+                // No response ID is excluded because this is an invitation.
+                var hasActiveCommitment =
+                    await _responseRepository.HasOtherActiveCommitmentAsync(
+                        invitation.DonorProfileId,
+                        cancellationToken: transactionToken);
+
+                if (hasActiveCommitment)
+                {
+                    throw new InvalidOperationException(
+                        "You already have an active donation commitment. " +
+                        "Complete or withdraw your existing commitment before accepting another invitation.");
+                }
+
+                // 5. Accept only after all validations succeed.
+                invitation.Accept();
+            }
+            else
+            {
+                invitation.Decline();
             }
 
             await _invitationRepository.UpdateAsync(

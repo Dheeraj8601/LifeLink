@@ -179,30 +179,6 @@ public class DonorInvitationRepository : IDonorInvitationRepository
                 $"Invitation with ID {invitation.Id} was not found.");
         }
 
-        if (invitation.Status == LifeLink.Domain.Enums.DonorInvitationStatus.Accepted)
-        {
-            var donor = await _context.DonorProfiles
-                .FromSqlInterpolated($"""
-                SELECT *
-                FROM dbo.DonorProfiles WITH (UPDLOCK, HOLDLOCK)
-                WHERE Id = {invitation.DonorProfileId}
-                """)
-                .AsTracking()
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (donor is null)
-            {
-                throw new KeyNotFoundException(
-                    "Donor profile was not found.");
-            }
-
-            if (!donor.IsAvailable)
-            {
-                throw new InvalidOperationException(
-                    "You are currently unavailable and cannot accept this invitation.");
-            }
-        }
-
         entity.Status = invitation.Status.ToString();
         entity.RespondedAt = invitation.RespondedAt;
         entity.CancelledAt = invitation.CancelledAt;

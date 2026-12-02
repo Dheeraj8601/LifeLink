@@ -190,15 +190,15 @@ public class RequestResponseRepository : IRequestResponseRepository
     }
 
     public async Task LockDonorForCommitmentAsync(
-    int donorId,
-    CancellationToken cancellationToken = default)
+        int donorId,
+        CancellationToken cancellationToken = default)
     {
         var donor = await _context.DonorProfiles
             .FromSqlInterpolated($"""
-            SELECT *
-            FROM dbo.DonorProfiles WITH (UPDLOCK, HOLDLOCK)
-            WHERE Id = {donorId}
-            """)
+                SELECT *
+                FROM dbo.DonorProfiles WITH (UPDLOCK, HOLDLOCK)
+                WHERE Id = {donorId}
+                """)
             .AsTracking()
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -217,16 +217,41 @@ public class RequestResponseRepository : IRequestResponseRepository
 
     public async Task<bool> HasOtherActiveCommitmentAsync(
         int donorId,
-        int excludedResponseId,
+        int? excludedResponseId = null,
         CancellationToken cancellationToken = default)
     {
-        return await _context.RequestResponses
-            .AnyAsync(
-                response =>
-                    response.DonorId == donorId &&
-                    response.Id != excludedResponseId &&
-                    response.Status == "Accepted",
+        var currentTime = DateTime.UtcNow;
+
+        // Check accepted responses linked to active blood requests.
+        var hasAcceptedResponse = await _context.RequestResponses
+            .AnyAsync(response =>
+                response.DonorId == donorId &&
+                (!excludedResponseId.HasValue ||
+                 response.Id != excludedResponseId.Value) &&
+                response.Status == "Accepted" &&
+                _context.BloodRequests.Any(request =>
+                    request.Id == response.BloodRequestId &&
+                    (request.Status == "Open" ||
+                     request.Status == "PartiallyFulfilled") &&
+                    request.ExpiresAt > currentTime),
                 cancellationToken);
+
+        if (hasAcceptedResponse)
+            return true;
+
+        // Check accepted invitations linked to active blood requests.
+        var hasAcceptedInvitation = await _context.DonorInvitations
+            .AnyAsync(invitation =>
+                invitation.DonorProfileId == donorId &&
+                invitation.Status == "Accepted" &&
+                _context.BloodRequests.Any(request =>
+                    request.Id == invitation.BloodRequestId &&
+                    (request.Status == "Open" ||
+                     request.Status == "PartiallyFulfilled") &&
+                    request.ExpiresAt > currentTime),
+                cancellationToken);
+
+        return hasAcceptedInvitation;
     }
 
     public async Task<bool> IsDonorEligibleForAcceptanceAsync(
@@ -254,9 +279,9 @@ public class RequestResponseRepository : IRequestResponseRepository
     }
 
     public async Task<RequestResponse?> GetByIdForDonorAsync(
-    int responseId,
-    int donorUserId,
-    CancellationToken cancellationToken = default)
+        int responseId,
+        int donorUserId,
+        CancellationToken cancellationToken = default)
     {
         var entity = await (
             from response in _context.RequestResponses.AsNoTracking()
@@ -272,7 +297,9 @@ public class RequestResponseRepository : IRequestResponseRepository
             : RequestResponseMapper.ToDomain(entity);
     }
 
-    public async Task<int> WithdrawPendingResponsesByBloodRequestIdAsync(int bloodRequestId,CancellationToken cancellationToken = default)
+    public async Task<int> WithdrawPendingResponsesByBloodRequestIdAsync(
+        int bloodRequestId,
+        CancellationToken cancellationToken = default)
     {
         var nowUtc = DateTime.UtcNow;
 
@@ -288,8 +315,8 @@ public class RequestResponseRepository : IRequestResponseRepository
     }
 
     public async Task<List<int>> GetPendingDonorUserIdsByBloodRequestIdAsync(
-    int bloodRequestId,
-    CancellationToken cancellationToken = default)
+        int bloodRequestId,
+        CancellationToken cancellationToken = default)
     {
         return await (
             from response in _context.RequestResponses.AsNoTracking()
