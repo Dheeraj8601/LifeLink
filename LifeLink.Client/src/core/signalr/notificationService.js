@@ -1,14 +1,25 @@
+
 import {
     HubConnectionBuilder,
     LogLevel,
 } from '@microsoft/signalr'
 
-const HUB_URL = 'https://localhost:7269/hubs/notifications'
+const HUB_URL =
+    import.meta.env.VITE_SIGNALR_HUB_URL ||
+    (import.meta.env.DEV
+        ? 'https://localhost:7269/hubs/notifications'
+        : '')
+
+if (!HUB_URL) {
+    throw new Error(
+        'VITE_SIGNALR_HUB_URL is not configured. Please configure it in the deployment environment.'
+    )
+}
 
 let connection = null
 let connectionPromise = null
 
-// Store event handlers even if SignalR is not connected yet
+// Store event handlers even if SignalR is not connected yet.
 const eventHandlers = new Map()
 
 const notificationService = {
@@ -17,7 +28,7 @@ const notificationService = {
             return connection
         }
 
-        // Prevent multiple simultaneous connection attempts
+        // Prevent multiple simultaneous connection attempts.
         if (connectionPromise) {
             return connectionPromise
         }
@@ -30,7 +41,7 @@ const notificationService = {
             .configureLogging(LogLevel.Information)
             .build()
 
-        // Register previously stored event handlers
+        // Register previously stored event handlers.
         eventHandlers.forEach((callbacks, eventName) => {
             callbacks.forEach(callback => {
                 connection.on(eventName, callback)
@@ -90,7 +101,7 @@ const notificationService = {
 
         eventHandlers.get(eventName).add(callback)
 
-        // Register immediately if connection already exists
+        // Register immediately if connection already exists.
         if (connection) {
             connection.on(eventName, callback)
         }

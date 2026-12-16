@@ -1,8 +1,20 @@
 
 import axios from 'axios'
 
+const apiBaseUrl =
+    import.meta.env.VITE_API_BASE_URL ||
+    (import.meta.env.DEV
+        ? 'https://localhost:7269/api'
+        : '')
+
+if (!apiBaseUrl) {
+    throw new Error(
+        'VITE_API_BASE_URL is not configured. Please configure it in the deployment environment.'
+    )
+}
+
 const apiClient = axios.create({
-    baseURL: 'https://localhost:7269/api',
+    baseURL: apiBaseUrl,
     withCredentials: true,
     headers: {
         'Content-Type': 'application/json',

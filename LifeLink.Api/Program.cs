@@ -1,30 +1,61 @@
 
+using System.Security.Claims;
+using System.Text;
 using System.Threading.RateLimiting;
+
 using Hangfire;
 using Hangfire.SqlServer;
+
 using LifeLink.Api.Authorization;
 using LifeLink.Api.BackgroundJobs;
+using LifeLink.Api.Health;
 using LifeLink.Api.Hubs;
 using LifeLink.Api.Services;
+
 using LifeLink.Application.Interfaces.Repositories;
 using LifeLink.Application.Interfaces.Security;
 using LifeLink.Application.Interfaces.Services;
 using LifeLink.Application.Options;
 using LifeLink.Application.Services;
+
+using LifeLink.Infrastructure.AI;
 using LifeLink.Infrastructure.Data;
 using LifeLink.Infrastructure.Email;
 using LifeLink.Infrastructure.Repositories;
 using LifeLink.Infrastructure.Security;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using System.Security.Claims;
-using System.Text;
-using LifeLink.Infrastructure.AI;
-using LifeLink.Api.Health;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+// --------------------------------------------------
+// Helper: Normalize an Origin or Referer URL
+// --------------------------------------------------
+
+static string? NormalizeOrigin(string? value)
+{
+    if (string.IsNullOrWhiteSpace(value))
+    {
+        return null;
+    }
+
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+    {
+        return null;
+    }
+
+    if (uri.Scheme != Uri.UriSchemeHttps &&
+        uri.Scheme != Uri.UriSchemeHttp)
+    {
+        return null;
+    }
+
+    return uri.GetLeftPart(UriPartial.Authority);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,7 +69,7 @@ builder.Services.AddControllers();
 builder.Services.AddSignalR();
 
 // --------------------------------------------------
-// Application Caching
+// 2. Application Caching
 // --------------------------------------------------
 
 builder.Services.AddMemoryCache();
@@ -46,7 +77,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<DonorCacheVersion>();
 
 // --------------------------------------------------
-// Health Checks
+// 3. Health Checks
 // --------------------------------------------------
 
 builder.Services
@@ -60,9 +91,8 @@ builder.Services
         tags: new[] { "ready" });
 
 // --------------------------------------------------
-// 2. Configure CORS
+// 4. Configure CORS
 // --------------------------------------------------
-
 
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
@@ -74,6 +104,12 @@ if (builder.Environment.IsProduction() &&
     throw new InvalidOperationException(
         "At least one production CORS origin must be configured.");
 }
+
+var trustedOrigins = allowedOrigins
+    .Select(NormalizeOrigin)
+    .Where(origin => origin is not null)
+    .Select(origin => origin!)
+    .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
 builder.Services.AddCors(options =>
 {
@@ -88,7 +124,24 @@ builder.Services.AddCors(options =>
 });
 
 // --------------------------------------------------
-// 3. Configure API Rate Limiting
+// 5. Configure Forwarded Headers for Azure
+// --------------------------------------------------
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor |
+        ForwardedHeaders.XForwardedProto;
+
+    options.ForwardLimit = 1;
+});
+
+// Azure App Service must be configured to enable
+// forwarded headers from its reverse proxy.
+// See the Azure configuration instructions below.
+
+// --------------------------------------------------
+// 6. Configure API Rate Limiting
 // --------------------------------------------------
 
 static string GetClientIp(HttpContext context)
@@ -99,7 +152,6 @@ static string GetClientIp(HttpContext context)
 
 builder.Services.AddRateLimiter(options =>
 {
-    // Response when a rate limit is exceeded.
     options.OnRejected = async (context, cancellationToken) =>
     {
         var response = context.HttpContext.Response;
@@ -197,7 +249,7 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // --------------------------------------------------
-// 4. Configure Database
+// 7. Configure Database
 // --------------------------------------------------
 
 var connectionString = builder.Configuration
@@ -211,7 +263,7 @@ builder.Services.AddDbContext<LifeLinkDbContext>(options =>
         sqlOptions => sqlOptions.UseNetTopologySuite()));
 
 // --------------------------------------------------
-// 5. Configure Hangfire
+// 8. Configure Hangfire
 // --------------------------------------------------
 
 builder.Services.AddHangfire(configuration =>
@@ -242,7 +294,7 @@ builder.Services.AddScoped<
     HangfireBloodRequestNotificationScheduler>();
 
 // --------------------------------------------------
-// 6. Configure JWT
+// 9. Configure JWT
 // --------------------------------------------------
 
 builder.Services.Configure<JwtSettings>(
@@ -267,7 +319,7 @@ var signingKey = new SymmetricSecurityKey(
     Encoding.UTF8.GetBytes(jwtSettings.SecretKey));
 
 // --------------------------------------------------
-// 7. Configure Email and Application Options
+// 10. Configure Email and Application Options
 // --------------------------------------------------
 
 builder.Services.Configure<EmailSettings>(
@@ -288,7 +340,7 @@ builder.Services.Configure<PasswordResetOptions>(
         PasswordResetOptions.SectionName));
 
 // --------------------------------------------------
-// Ollama AI Configuration
+// 11. Ollama AI Configuration
 // --------------------------------------------------
 
 builder.Services.Configure<OllamaSettings>(
@@ -296,7 +348,7 @@ builder.Services.Configure<OllamaSettings>(
         OllamaSettings.SectionName));
 
 // --------------------------------------------------
-// 8. Configure Authentication
+// 12. Configure Authentication
 // --------------------------------------------------
 
 builder.Services
@@ -333,7 +385,7 @@ builder.Services
     });
 
 // --------------------------------------------------
-// 9. Configure Authorization
+// 13. Configure Authorization
 // --------------------------------------------------
 
 builder.Services.AddAuthorization(options =>
@@ -349,7 +401,7 @@ builder.Services.AddAuthorization(options =>
 });
 
 // --------------------------------------------------
-// 10. Register Repositories
+// 14. Register Repositories
 // --------------------------------------------------
 
 builder.Services.AddScoped<IDonorRepository, DonorRepository>();
@@ -366,7 +418,7 @@ builder.Services.AddScoped<IDonationRepository, DonationRepository>();
 builder.Services.AddScoped<IDonorCooldownRepository, DonorCooldownRepository>();
 
 // --------------------------------------------------
-// 11. Register Application Services
+// 15. Register Application Services
 // --------------------------------------------------
 
 builder.Services.AddScoped<IDonorService, DonorService>();
@@ -383,7 +435,7 @@ builder.Services.AddScoped<IDonationService, DonationService>();
 builder.Services.AddScoped<IChatbotService, ChatbotService>();
 
 // AI Services
-builder.Services.AddHttpClient<IBloodRequestAIService,OllamaAIProvider>();
+builder.Services.AddHttpClient<IBloodRequestAIService, OllamaAIProvider>();
 
 // Donor AI Agent
 builder.Services.AddScoped<IDonorAgentService, DonorAgentService>();
@@ -391,20 +443,20 @@ builder.Services.AddScoped<IDonorAgentToolService, DonorAgentToolService>();
 builder.Services.AddHttpClient<IDonorAgentProvider, OllamaDonorAgentProvider>();
 
 // --------------------------------------------------
-// 12. Register Security Services
+// 16. Register Security Services
 // --------------------------------------------------
 
 builder.Services.AddScoped<IPasswordHasher, AspNetPasswordHasher>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 
 // --------------------------------------------------
-// 13. Build Application
+// 17. Build Application
 // --------------------------------------------------
 
 var app = builder.Build();
 
 // --------------------------------------------------
-// 14. Configure Blood Request Expiration Job
+// 18. Configure Blood Request Expiration Job
 // --------------------------------------------------
 
 var expirationOptions = app.Services
@@ -428,8 +480,12 @@ recurringJobManager.AddOrUpdate<BloodRequestExpirationJob>(
         expirationOptions.ProcessingIntervalMinutes));
 
 // --------------------------------------------------
-// 15. Configure HTTP Pipeline
+// 19. Configure HTTP Pipeline
 // --------------------------------------------------
+
+// Forwarded headers must run before HTTPS redirection
+// and rate limiting.
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
@@ -444,15 +500,88 @@ app.UseRouting();
 
 app.UseCors("ReactClient");
 
-// Rate limiter must execute after routing so endpoint policies
-// can be selected, and before the endpoint executes.
+// --------------------------------------------------
+// 20. CSRF / Origin Validation
+// --------------------------------------------------
+
+// Browser requests with the authentication cookie must
+// originate from a trusted frontend origin.
+//
+// Origin is preferred. Referer is used as a fallback.
+// Requests without either header are rejected in production
+// when they carry the authentication cookie.
+//
+// OPTIONS requests are excluded because they are CORS
+// preflight requests.
+
+app.Use(async (context, next) =>
+{
+    var method = context.Request.Method;
+
+    var isUnsafeMethod =
+        HttpMethods.IsPost(method) ||
+        HttpMethods.IsPut(method) ||
+        HttpMethods.IsPatch(method) ||
+        HttpMethods.IsDelete(method);
+
+    if (!isUnsafeMethod)
+    {
+        await next();
+        return;
+    }
+
+    var originHeader = context.Request.Headers.Origin.FirstOrDefault();
+    var refererHeader = context.Request.Headers.Referer.FirstOrDefault();
+
+    var suppliedOrigin = NormalizeOrigin(
+        !string.IsNullOrWhiteSpace(originHeader)
+            ? originHeader
+            : refererHeader);
+
+    var hasAuthCookie =
+        context.Request.Cookies.ContainsKey("LifeLinkAuth");
+
+    if (suppliedOrigin is not null)
+    {
+        if (!trustedOrigins.Contains(suppliedOrigin))
+        {
+            context.Response.StatusCode =
+                StatusCodes.Status403Forbidden;
+
+            await context.Response.WriteAsJsonAsync(new
+            {
+                message = "Request origin is not allowed."
+            });
+
+            return;
+        }
+    }
+    else if (app.Environment.IsProduction() || hasAuthCookie)
+    {
+        context.Response.StatusCode =
+            StatusCodes.Status403Forbidden;
+
+        await context.Response.WriteAsJsonAsync(new
+        {
+            message = "A valid Origin or Referer header is required."
+        });
+
+        return;
+    }
+
+    await next();
+});
+
+// Rate limiter must execute after routing and forwarded
+// header processing so endpoint policies and client IP
+// information are available.
 app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 // --------------------------------------------------
-// 16. Hangfire Dashboard
+// 21. Hangfire Dashboard
 // --------------------------------------------------
 
 app.UseHangfireDashboard(
@@ -466,7 +595,7 @@ app.UseHangfireDashboard(
     });
 
 // --------------------------------------------------
-// 17. Map Endpoints
+// 22. Map Endpoints
 // --------------------------------------------------
 
 app.MapControllers();
@@ -474,7 +603,7 @@ app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 // --------------------------------------------------
-// Health Check Endpoints
+// 23. Health Check Endpoints
 // --------------------------------------------------
 
 app.MapLifeLinkHealthChecks();
