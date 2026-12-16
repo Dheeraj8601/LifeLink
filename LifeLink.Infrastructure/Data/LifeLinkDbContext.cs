@@ -242,6 +242,18 @@ public partial class LifeLinkDbContext : DbContext
                 .HasForeignKey<DonorProfile>(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_DonorProfiles_Users");
+
+            entity.Property(e => e.VerificationStatus)
+    .HasMaxLength(20)
+    .IsRequired()
+    .HasDefaultValue("Pending", "DF_DonorProfiles_VerificationStatus");
+
+            entity.Property(e => e.RejectionReason)
+                .HasMaxLength(500);
+
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_DonorProfiles_VerificationStatus",
+                "[VerificationStatus] IN ('Pending', 'Verified', 'Rejected')"));
         });
 
         modelBuilder.Entity<Notification>(entity =>

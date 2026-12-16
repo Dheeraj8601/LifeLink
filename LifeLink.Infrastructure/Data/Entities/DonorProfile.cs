@@ -22,6 +22,10 @@ public partial class DonorProfile
 
     public bool IsVerified { get; set; }
 
+    public string VerificationStatus { get; set; } = "Pending";
+
+    public string? RejectionReason { get; set; }
+
     public DateOnly? LastDonationDate { get; set; }
 
     public DateTime CreatedAt { get; set; }

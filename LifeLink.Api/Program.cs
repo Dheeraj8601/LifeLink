@@ -63,12 +63,24 @@ builder.Services
 // 2. Configure CORS
 // --------------------------------------------------
 
+
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
+if (builder.Environment.IsProduction() &&
+    allowedOrigins.Length == 0)
+{
+    throw new InvalidOperationException(
+        "At least one production CORS origin must be configured.");
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactClient", policy =>
     {
         policy
-            .WithOrigins("https://localhost:5173")
+            .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -189,7 +201,7 @@ builder.Services.AddRateLimiter(options =>
 // --------------------------------------------------
 
 var connectionString = builder.Configuration
-    .GetConnectionString("LifeLinkConnection")
+    .GetConnectionString("LifeLinkDb")
     ?? throw new InvalidOperationException(
         "LifeLink database connection string is not configured.");
 
