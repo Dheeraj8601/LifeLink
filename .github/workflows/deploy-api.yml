@@ -1,0 +1,57 @@
+
+name: Deploy LifeLink API to Azure
+
+on:
+  push:
+    branches:
+      - deployment/azure-vercel
+    paths:
+      - 'LifeLink.Api/**'
+      - 'LifeLink.Application/**'
+      - 'LifeLink.Domain/**'
+      - 'LifeLink.Infrastructure/**'
+      - 'LifeLink.Tests/**'
+      - 'LifeLink.slnx'
+      - '.github/workflows/deploy-api.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  AZURE_WEBAPP_NAME: 'lifelink-api-dheeraj'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore LifeLink.slnx
+
+      - name: Run tests
+        run: dotnet test LifeLink.slnx --configuration Release --no-restore
+
+      - name: Publish API
+        run: |
+          dotnet publish LifeLink.Api/LifeLink.Api.csproj \
+            --configuration Release \
+            --no-restore \
+            --output ./publish
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./publish
