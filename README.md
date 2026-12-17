@@ -84,13 +84,13 @@ The domain includes ABO/Rh compatibility rules as a software aid only. Email and
 ### Deployment
 
 ```mermaid
-flowchart LR
-    Browser[Browser] -->|assets| Vercel[Vercel React + Vite]
-    Browser -->|same-origin /api/* and /hubs/*| Vercel
-    Vercel -->|rewrites| API[Azure App Service ASP.NET Core API]
-    API --> SQL[(Azure SQL)]
-    API --> SMTP[SMTP provider]
-    API --> Ollama[Ollama when configured]
+    flowchart LR
+        Browser[Browser] -->|assets| Vercel[Vercel React + Vite]
+        Browser -->|same-origin /api/* and /hubs/*| Vercel
+        Vercel -->|rewrites| API[Azure App Service ASP.NET Core API]
+        API --> SQL[(Azure SQL)]
+        API --> SMTP[SMTP provider]
+        API --> Ollama[Ollama when configured]
 ```
 
 Direct browser calls from Vercel to the Azure hostname failed in browsers restricting third-party cookies. The browser now calls /api/... and /hubs/... on the Vercel origin; Vercel forwards those requests server-side to Azure. This keeps the auth cookie first-party from the browser's perspective while the API validates the cookie JWT and request origin.
@@ -98,20 +98,20 @@ Direct browser calls from Vercel to the Azure hostname failed in browsers restri
 ### Backend Clean Architecture
 
 ```mermaid
-flowchart BT
-    Domain[LifeLink.Domain]
-    Application[LifeLink.Application]
-    Infrastructure[LifeLink.Infrastructure]
-    Api[LifeLink.Api]
-    Tests[LifeLink.Tests]
-    Application --> Domain
-    Infrastructure --> Application
-    Infrastructure --> Domain
-    Api --> Application
-    Api --> Infrastructure
-    Tests --> Application
-    Tests --> Domain
-    Tests --> Infrastructure
+    flowchart BT
+        Domain[LifeLink.Domain]
+        Application[LifeLink.Application]
+        Infrastructure[LifeLink.Infrastructure]
+        Api[LifeLink.Api]
+        Tests[LifeLink.Tests]
+        Application --> Domain
+        Infrastructure --> Application
+        Infrastructure --> Domain
+        Api --> Application
+        Api --> Infrastructure
+        Tests --> Application
+        Tests --> Domain
+        Tests --> Infrastructure
 ```
 
 - **Domain:** Entities, enums, and core rules such as blood-group compatibility.
@@ -123,33 +123,33 @@ flowchart BT
 ### Authentication
 
 ```mermaid
-sequenceDiagram
-    participant UI as React
-    participant V as Vercel proxy
-    participant API as API
-    participant DB as SQL Server
-    UI->>V: POST /api/Auth/login
-    V->>API: Forward credentials
-    API->>DB: Find active user and verify password
-    API-->>UI: 200 and HttpOnly LifeLinkAuth JWT cookie
-    UI->>V: GET /api/Auth/me with credentials
-    V->>API: Forward cookie-authenticated request
-    API-->>UI: User ID, email, role
+    sequenceDiagram
+        participant UI as React
+        participant V as Vercel proxy
+        participant API as API
+        participant DB as SQL Server
+        UI->>V: POST /api/Auth/login
+        V->>API: Forward credentials
+        API->>DB: Find active user and verify password
+        API-->>UI: 200 and HttpOnly LifeLinkAuth JWT cookie
+        UI->>V: GET /api/Auth/me with credentials
+        V->>API: Forward cookie-authenticated request
+        API-->>UI: User ID, email, role
 ```
 
 ### Request and donation workflow
 
 ```mermaid
-flowchart TD
-    A[Requester creates Open request] --> B[Donor responds or requester invites]
-    B --> C{Participation path}
-    C -->|accepted response| D[Accepted response]
-    C -->|accepted invitation| E[Accepted invitation]
-    D --> F[Donor reports donation]
-    E --> F
-    F --> G[Awaiting requester confirmation]
-    G -->|confirm| H[Confirmed units update fulfillment and cooldown]
-    G -->|dispute| I[Disputed donation]
+    flowchart TD
+        A[Requester creates Open request] --> B[Donor responds or requester invites]
+        B --> C{Participation path}
+        C -->|accepted response| D[Accepted response]
+        C -->|accepted invitation| E[Accepted invitation]
+        D --> F[Donor reports donation]
+        E --> F
+        F --> G[Awaiting requester confirmation]
+        G -->|confirm| H[Confirmed units update fulfillment and cooldown]
+        G -->|dispute| I[Disputed donation]
 ```
 
 Accepted participation is a commitment, not proof of completed donation. SignalR notifications are persisted, published to the authenticated user's hub connection, and cause the client to refresh notification history.
@@ -208,20 +208,20 @@ LifeLinkDbContext maps these application tables. Hangfire also creates job-stora
 | AIInteractionLogs | User-linked feature/model/status/duration schema; existence does not prove every AI call writes logs. |
 
 ```mermaid
-erDiagram
-    Users ||--o| DonorProfiles : has
-    Cities ||--o{ DonorProfiles : locates
-    Users ||--o{ BloodRequests : requests
-    Cities ||--o{ BloodRequests : locates
-    BloodRequests ||--o{ RequestResponses : receives
-    DonorProfiles ||--o{ RequestResponses : submits
-    BloodRequests ||--o{ DonorInvitations : has
-    DonorProfiles ||--o{ DonorInvitations : receives
-    BloodRequests ||--o{ Donations : records
-    DonorProfiles ||--o{ Donations : makes
-    Users ||--o{ Notifications : receives
-    BloodRequests o|--o{ Notifications : relates_to
-    Users ||--o{ AIInteractionLogs : owns
+    erDiagram
+        Users ||--o| DonorProfiles : has
+        Cities ||--o{ DonorProfiles : locates
+        Users ||--o{ BloodRequests : requests
+        Cities ||--o{ BloodRequests : locates
+        BloodRequests ||--o{ RequestResponses : receives
+        DonorProfiles ||--o{ RequestResponses : submits
+        BloodRequests ||--o{ DonorInvitations : has
+        DonorProfiles ||--o{ DonorInvitations : receives
+        BloodRequests ||--o{ Donations : records
+        DonorProfiles ||--o{ Donations : makes
+        Users ||--o{ Notifications : receives
+        BloodRequests o|--o{ Notifications : relates_to
+        Users ||--o{ AIInteractionLogs : owns
 ```
 
 Migration 20261215121019_InitialCreate reports EF Core product version 10.0.4. The model has no HasData seeding. The deployment guide reports city rows in production, but the migration does not seed them. The production schema already existed and was reviewed/aligned before this migration was recorded in __EFMigrationsHistory. This is a baseline, not an instruction to blindly apply an initial migration to production. Review schema/migration SQL and verify a backup before changes. SQL scripts in miscellaneous/ may be environment-specific.
