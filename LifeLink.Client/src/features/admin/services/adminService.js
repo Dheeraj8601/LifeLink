@@ -13,6 +13,13 @@ const adminService = {
         const response = await apiClient.get("/admin/donors/pending");
         return response.data;
     },
+    getReviewedDonors: async (status, pageNumber, signal) => {
+        const response = await apiClient.get("/admin/donors/reviewed", {
+            params: { status, pageNumber },
+            signal,
+        });
+        return response.data;
+    },
 
     verifyDonor: async (donorId) => {
         const response = await apiClient.put(
