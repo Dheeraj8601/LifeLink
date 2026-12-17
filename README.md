@@ -11,6 +11,7 @@ LifeLink coordinates blood requests, donor discovery, response and invitation wo
 
 ## Contents
 
+- [Problem Statement](#problem-statement)
 - [Features and workflows](#features-and-workflows)
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
@@ -21,8 +22,44 @@ LifeLink coordinates blood requests, donor discovery, response and invitation wo
 - [AI integration](#ai-integration)
 - [Local development](#local-development)
 - [Build and tests](#build-and-tests)
-- [Production deployment and CI/CD](#production-deployment-and-cicd)
+- [Production Deployment Architecture](#production-deployment-architecture)
+- [CI/CD Pipeline](#cicd-pipeline)
 - [Development notes](#development-notes)
+
+## Problem Statement
+
+During a medical emergency, patients and their families may struggle to find suitable blood donors quickly. The search often relies on personal contacts, social media groups, phone calls, and manual coordination. Requesters may have difficulty identifying donors by blood group, geographic proximity, availability, and verification status. Donor responses and direct invitations can also be hard to track across separate conversations.
+
+An accepted request does not necessarily mean that a donation took place. Manual follow-up makes it difficult to confirm donations, understand how much of a request has been fulfilled, and update donor availability after a donation. Updates and communication may be fragmented across several channels.
+
+### Proposed solution
+
+LifeLink is a centralized platform connecting blood requesters, donors, and administrators. It supports:
+
+1. Creating, viewing, cancelling, and reopening blood requests.
+2. Discovering nearby donors with location-aware search.
+3. Filtering by the application's ABO/Rh donor-to-recipient compatibility rules.
+4. Considering donor availability and admin verification status in matching.
+5. Tracking donor responses and requester-created invitations as distinct workflows.
+6. Recording a donor's donation report and the requester's confirmation or dispute.
+7. Tracking partial and full request fulfillment from requester-confirmed donations.
+8. Managing donor availability and a post-confirmation cooldown.
+9. Persisting notifications and delivering real-time SignalR events.
+10. Supporting AI-assisted request text extraction and read-only donor workflow assistance, plus a deterministic FAQ chatbot.
+11. Letting administrators verify/reject donors, manage cities, and view dashboard statistics.
+
+| Problem | LifeLink solution |
+|---|---|
+| Difficult to find nearby donors | Location-based donor discovery and proximity sorting |
+| Incompatible donor selection | Blood-group compatibility filtering in matching |
+| Unverified donor information | Admin donor verification workflow; matching requires verified donors |
+| Manual communication | Request responses and direct donor invitations |
+| Unclear donation completion | Donor donation report followed by requester confirmation or dispute |
+| Difficult fulfillment tracking | Request status and confirmed-unit tracking for partial/full fulfillment |
+| Donor availability confusion | Availability controls and cooldown after confirmed donation |
+| Delayed updates | Persisted notifications and authenticated SignalR updates |
+
+LifeLink supports donor discovery and coordination. It does not replace hospitals, blood banks, laboratory testing, or professional medical compatibility and eligibility decisions.
 
 ## Features and workflows
 
@@ -47,13 +84,13 @@ The domain includes ABO/Rh compatibility rules as a software aid only. Email and
 ### Deployment
 
 ```mermaid
-    flowchart LR
-        Browser[Browser] -->|assets| Vercel[Vercel React + Vite]
-        Browser -->|same-origin /api/* and /hubs/*| Vercel
-        Vercel -->|rewrites| API[Azure App Service ASP.NET Core API]
-        API --> SQL[(Azure SQL)]
-        API --> SMTP[SMTP provider]
-        API --> Ollama[Ollama when configured]
+flowchart LR
+    Browser[Browser] -->|assets| Vercel[Vercel React + Vite]
+    Browser -->|same-origin /api/* and /hubs/*| Vercel
+    Vercel -->|rewrites| API[Azure App Service ASP.NET Core API]
+    API --> SQL[(Azure SQL)]
+    API --> SMTP[SMTP provider]
+    API --> Ollama[Ollama when configured]
 ```
 
 Direct browser calls from Vercel to the Azure hostname failed in browsers restricting third-party cookies. The browser now calls /api/... and /hubs/... on the Vercel origin; Vercel forwards those requests server-side to Azure. This keeps the auth cookie first-party from the browser's perspective while the API validates the cookie JWT and request origin.
@@ -61,20 +98,20 @@ Direct browser calls from Vercel to the Azure hostname failed in browsers restri
 ### Backend Clean Architecture
 
 ```mermaid
-    flowchart BT
-        Domain[LifeLink.Domain]
-        Application[LifeLink.Application]
-        Infrastructure[LifeLink.Infrastructure]
-        Api[LifeLink.Api]
-        Tests[LifeLink.Tests]
-        Application --> Domain
-        Infrastructure --> Application
-        Infrastructure --> Domain
-        Api --> Application
-        Api --> Infrastructure
-        Tests --> Application
-        Tests --> Domain
-        Tests --> Infrastructure
+flowchart BT
+    Domain[LifeLink.Domain]
+    Application[LifeLink.Application]
+    Infrastructure[LifeLink.Infrastructure]
+    Api[LifeLink.Api]
+    Tests[LifeLink.Tests]
+    Application --> Domain
+    Infrastructure --> Application
+    Infrastructure --> Domain
+    Api --> Application
+    Api --> Infrastructure
+    Tests --> Application
+    Tests --> Domain
+    Tests --> Infrastructure
 ```
 
 - **Domain:** Entities, enums, and core rules such as blood-group compatibility.
@@ -86,33 +123,33 @@ Direct browser calls from Vercel to the Azure hostname failed in browsers restri
 ### Authentication
 
 ```mermaid
-    sequenceDiagram
-        participant UI as React
-        participant V as Vercel proxy
-        participant API as API
-        participant DB as SQL Server
-        UI->>V: POST /api/Auth/login
-        V->>API: Forward credentials
-        API->>DB: Find active user and verify password
-        API-->>UI: 200 and HttpOnly LifeLinkAuth JWT cookie
-        UI->>V: GET /api/Auth/me with credentials
-        V->>API: Forward cookie-authenticated request
-        API-->>UI: User ID, email, role
+sequenceDiagram
+    participant UI as React
+    participant V as Vercel proxy
+    participant API as API
+    participant DB as SQL Server
+    UI->>V: POST /api/Auth/login
+    V->>API: Forward credentials
+    API->>DB: Find active user and verify password
+    API-->>UI: 200 and HttpOnly LifeLinkAuth JWT cookie
+    UI->>V: GET /api/Auth/me with credentials
+    V->>API: Forward cookie-authenticated request
+    API-->>UI: User ID, email, role
 ```
 
 ### Request and donation workflow
 
 ```mermaid
-    flowchart TD
-        A[Requester creates Open request] --> B[Donor responds or requester invites]
-        B --> C{Participation path}
-        C -->|accepted response| D[Accepted response]
-        C -->|accepted invitation| E[Accepted invitation]
-        D --> F[Donor reports donation]
-        E --> F
-        F --> G[Awaiting requester confirmation]
-        G -->|confirm| H[Confirmed units update fulfillment and cooldown]
-        G -->|dispute| I[Disputed donation]
+flowchart TD
+    A[Requester creates Open request] --> B[Donor responds or requester invites]
+    B --> C{Participation path}
+    C -->|accepted response| D[Accepted response]
+    C -->|accepted invitation| E[Accepted invitation]
+    D --> F[Donor reports donation]
+    E --> F
+    F --> G[Awaiting requester confirmation]
+    G -->|confirm| H[Confirmed units update fulfillment and cooldown]
+    G -->|dispute| I[Disputed donation]
 ```
 
 Accepted participation is a commitment, not proof of completed donation. SignalR notifications are persisted, published to the authenticated user's hub connection, and cause the client to refresh notification history.
@@ -149,8 +186,8 @@ Versions come from global.json, project files, and package.json; npm versions re
     ├── LifeLink.PasswordGenerator/   Standalone password utility
     ├── miscellaneous/                Deployment guide, schema notes, SQL
     ├── global.json
-├── LifeLink.slnx
-└── Program.cs                     Standalone password-hash utility source
+    ├── LifeLink.slnx
+    └── Program.cs                  Standalone password-hash utility source
 
 Client code is grouped into feature folders for admin, authentication, blood requests, dashboard, donor agent, home, and notifications. Shared layout/common components, API/SignalR clients, route guards, and auth/notification contexts are separate.
 
@@ -171,20 +208,20 @@ LifeLinkDbContext maps these application tables. Hangfire also creates job-stora
 | AIInteractionLogs | User-linked feature/model/status/duration schema; existence does not prove every AI call writes logs. |
 
 ```mermaid
-    erDiagram
-        Users ||--o| DonorProfiles : has
-        Cities ||--o{ DonorProfiles : locates
-        Users ||--o{ BloodRequests : requests
-        Cities ||--o{ BloodRequests : locates
-        BloodRequests ||--o{ RequestResponses : receives
-        DonorProfiles ||--o{ RequestResponses : submits
-        BloodRequests ||--o{ DonorInvitations : has
-        DonorProfiles ||--o{ DonorInvitations : receives
-        BloodRequests ||--o{ Donations : records
-        DonorProfiles ||--o{ Donations : makes
-        Users ||--o{ Notifications : receives
-        BloodRequests o|--o{ Notifications : relates_to
-        Users ||--o{ AIInteractionLogs : owns
+erDiagram
+    Users ||--o| DonorProfiles : has
+    Cities ||--o{ DonorProfiles : locates
+    Users ||--o{ BloodRequests : requests
+    Cities ||--o{ BloodRequests : locates
+    BloodRequests ||--o{ RequestResponses : receives
+    DonorProfiles ||--o{ RequestResponses : submits
+    BloodRequests ||--o{ DonorInvitations : has
+    DonorProfiles ||--o{ DonorInvitations : receives
+    BloodRequests ||--o{ Donations : records
+    DonorProfiles ||--o{ Donations : makes
+    Users ||--o{ Notifications : receives
+    BloodRequests o|--o{ Notifications : relates_to
+    Users ||--o{ AIInteractionLogs : owns
 ```
 
 Migration 20261215121019_InitialCreate reports EF Core product version 10.0.4. The model has no HasData seeding. The deployment guide reports city rows in production, but the migration does not seed them. The production schema already existed and was reviewed/aligned before this migration was recorded in __EFMigrationsHistory. This is a baseline, not an instruction to blindly apply an initial migration to production. Review schema/migration SQL and verify a backup before changes. SQL scripts in miscellaneous/ may be environment-specific.
@@ -276,7 +313,13 @@ Hangfire persists jobs in SQL Server:
 
 ## AI integration
 
-Two Ollama-backed endpoints are implemented: requester text extraction (POST /api/ai/blood-requests/extract) and a donor workflow assistant (POST /api/ai/donor-agent/message). The donor agent has read-only tools scoped to the current donor's invitations, responses, availability/cooldown, and commitments; it does not mutate workflows.
+LifeLink has three assistant-style capabilities. The first two call the configured Ollama provider; the third is a deterministic FAQ service:
+
+| Capability | Implementation | Access and behavior |
+|---|---|---|
+| Blood request extraction | Ollama-backed POST /api/ai/blood-requests/extract | Requester supplies free-form request text; the provider returns structured request fields. It does not itself create the blood request. |
+| Donor workflow assistant | Ollama-backed POST /api/ai/donor-agent/message | Donor asks about their own workflow. The agent may use bounded read-only tools for invitations, responses, availability/cooldown, active commitments, and workflow consequences; it does not mutate application state. |
+| FAQ chatbot | Deterministic phrase matching in ChatbotService; POST /api/chatbot/message | Public, canned guidance for common LifeLink workflows; it does not call an LLM. |
 
 Configure Ollama:BaseUrl, Ollama:Model, and Ollama:TimeoutSeconds; defaults are http://localhost:11434, llama3.2:latest, and 120 seconds. There is no fallback provider: unavailable, timed-out, or invalid Ollama responses become service/gateway errors. Local AI use requires Ollama and the model. Azure needs a reachable Ollama-compatible endpoint; localhost in App Service means the app container. The FAQ chatbot is deterministic and separate.
 
@@ -381,25 +424,148 @@ Use double underscores in environment variable names, e.g. EmailSettings__Host. 
 
 The xUnit suite covers domain behavior, services, matching, mapping, distance calculation, and password hashing. There is no integration/E2E project. ESLint is the frontend check; package.json defines no frontend test script. Preview serves built assets; it does not replace the API/proxy.
 
-## Production deployment and CI/CD
+## Production Deployment Architecture
 
-### Vercel frontend
+The production deployment separates the browser frontend, API, and database. GitHub holds the source and deployment branch; GitHub Actions deploys the backend, while Vercel's Git integration handles frontend builds and deployment.
 
-Project life-link; root directory LifeLink.Client; Vite; install npm install; build npm run build; output dist; production branch deployment/azure-vercel; URL [https://life-link-sepia-tau.vercel.app/](https://life-link-sepia-tau.vercel.app/). Vercel deploys automatically through Git integration.
+**Live frontend:** [https://life-link-sepia-tau.vercel.app/](https://life-link-sepia-tau.vercel.app/)
 
-LifeLink.Client/vercel.json rewrites /api/:path* and /hubs/:path* to Azure, then /(.*) to /index.html for client routes. Axios uses /api and SignalR /hubs/notifications, both with credentials. This is the same-origin browser route that avoids the third-party-cookie problem.
+**Backend API host:** [https://lifelink-api-dheeraj-feg5dvbvb9b9ahhm.centralindia-01.azurewebsites.net](https://lifelink-api-dheeraj-feg5dvbvb9b9ahhm.centralindia-01.azurewebsites.net)
 
-### Azure API and SQL
+| Component | Platform | Responsibility |
+|---|---|---|
+| Frontend | Vercel | Hosts the React application and static assets |
+| Backend | Azure App Service | Runs the ASP.NET Core 10 Web API on Linux |
+| Database | Azure SQL | Stores application data and Hangfire job storage |
+| Source control | GitHub | Stores source code and deployment branch |
+| Backend CI/CD | GitHub Actions | Restores, tests, publishes, and deploys the API |
+| Frontend CI/CD | Vercel | Builds and deploys the frontend from Git integration |
 
-Backend: Azure App Service lifelink-api-dheeraj, Linux, .NET 10, Central India. Azure SQL database LifeLinkDb on lifelink-sql-001.database.windows.net. Configure SQL connection, JWT, SMTP, cooldown/expiration/reset options, Vercel CORS origin, ASPNETCORE_FORWARDEDHEADERS_ENABLED=true, and a reachable Ollama endpoint only if AI is needed. Set GitHub secret AZURE_WEBAPP_PUBLISH_PROFILE; never commit or disclose its value.
+### Request path
 
-The deployment guide records that the production schema existed and was reviewed/aligned before migration 20261215121019_InitialCreate was recorded in __EFMigrationsHistory (EF Core 10.0.4). This baseline does not mean the migration should be blindly applied to an existing database. Review schema/SQL and verify a backup before migration changes.
+```mermaid
+flowchart TD
+User[User Browser]
+Frontend[Vercel - React Frontend]
+Proxy[Vercel Rewrite Proxy]
+API[Azure App Service - ASP.NET Core API]
+DB[(Azure SQL Database)]
 
-### GitHub Actions
+User --> Frontend
+Frontend -->|/api and /hubs| Proxy
+Proxy --> API
+API --> DB
+```
 
-.github/workflows/deploy-api.yml runs on pushes to deployment/azure-vercel when backend, tests, solution, or workflow paths change, and supports manual dispatch. It installs .NET 10.0.x, restores, runs Release tests, publishes LifeLink.Api, and deploys using azure/webapps-deploy@v3 and AZURE_WEBAPP_PUBLISH_PROFILE. Vercel deploys the frontend independently; no Vercel workflow is checked into GitHub Actions.
+In plain language, the flow is:
 
-See [miscellaneous/LifeLink-Deployment-Process.md](miscellaneous/LifeLink-Deployment-Process.md) for complete resource setup, secrets, deployment, and verification.
+1. The user opens the frontend URL hosted on Vercel, and React loads in the browser.
+2. When the user performs an operation, the frontend sends a request using the frontend's Vercel origin.
+3. API calls use relative /api/... URLs. Vercel rewrites these paths to the matching route on Azure App Service.
+4. The ASP.NET Core API runs the application logic and reads or writes Azure SQL data.
+5. The response travels back through Vercel to the browser.
+6. SignalR uses /hubs/notifications through the corresponding Vercel rewrite to Azure.
+
+The checked-in Vercel configuration forwards /api/:path* and /hubs/:path* to the production API host. Its final catch-all rewrite serves /index.html for client-side React routes. The frontend API client uses /api in production and the SignalR client uses /hubs/notifications; both include credentials.
+
+### Why the same-origin proxy was added
+
+Initially, the Vercel frontend called the Azure API directly. Login returned successfully and the browser stored the authentication cookie, but protected API requests from some browsers/devices failed with HTTP 401 because browser third-party-cookie restrictions prevented the cookie from being sent to the different Azure origin. Temporarily allowing third-party cookies made the protected request succeed, identifying the cross-origin cookie restriction as the cause.
+
+The application was then changed to route API and SignalR requests through Vercel same-origin rewrites. The browser addresses the Vercel origin instead of directly calling the Azure hostname, while Vercel forwards traffic server-side. This was the deployment engineering decision used to address the cookie-origin problem. The deployed application was verified in a browser/device with third-party cookies blocked, as called for by the deployment guide's browser verification checklist.
+
+### Production configuration
+
+Azure App Service settings provide the production database connection and backend options:
+
+- **Database:** the LifeLinkDb SQL connection string.
+- **Authentication:** JWT signing key, issuer, audience, and lifetime.
+- **Email:** SMTP host, port, username/password, sender identity, and STARTTLS setting.
+- **Browser origin:** CORS trusted Vercel origin.
+- **Password reset:** frontend base URL and token lifetime.
+- **Workflow timing:** donor cooldown and blood-request expiry, reminder, and processing interval.
+- **AI:** Ollama endpoint, model, and timeout if the Ollama-backed features are enabled.
+- **Reverse proxy:** forwarded-header support for Azure App Service.
+
+Vercel serves frontend assets and applies rewrites. GitHub stores the Azure publish profile as a repository secret. Sensitive values belong in the relevant platform's secret/configuration settings, never in Git. See the [configuration reference](#configuration-reference) for the actual key names.
+
+Azure SQL is the LifeLinkDb database on lifelink-sql-001.database.windows.net. The initial EF migration was recorded as a baseline after the existing production schema was reviewed and aligned; it was not blindly applied to an empty database. Review migration SQL and schema and verify a backup before production schema changes. For resource setup and the migration/baseline procedure, see the [LifeLink Deployment Guide](miscellaneous/LifeLink-Deployment-Process.md).
+
+## CI/CD Pipeline
+
+CI/CD means that source changes can automatically pass through repeatable integration steps and be delivered to hosting platforms. In LifeLink, GitHub Actions handles backend validation and deployment. Vercel independently handles frontend builds and deployment from its connected Git branch.
+
+### Backend CI/CD — GitHub Actions
+
+The workflow is .github/workflows/deploy-api.yml. On pushes to deployment/azure-vercel, it runs only when at least one configured path changes: LifeLink.Api, LifeLink.Application, LifeLink.Domain, LifeLink.Infrastructure, LifeLink.Tests, LifeLink.slnx, or the workflow file itself. It also supports manual dispatch. A frontend-only or README-only change does not match these path filters and therefore does not necessarily start an Azure API deployment.
+
+```mermaid
+flowchart TD
+A[Developer pushes changes]
+B[GitHub sees deployment branch push]
+C[Check configured path filters]
+D[GitHub Actions starts]
+E[Checkout repository]
+F[Setup .NET 10]
+G[Restore dependencies]
+H[Run tests]
+I[Publish LifeLink.Api]
+J[Deploy to Azure App Service]
+K[New API version available]
+
+A --> B --> C --> D --> E --> F --> G --> H --> I --> J --> K
+```
+
+For qualifying pushes, the actual workflow steps are:
+
+1. A developer pushes changes to deployment/azure-vercel.
+2. GitHub evaluates the workflow's branch and path filters; a manual run can also be started with workflow_dispatch.
+3. GitHub Actions checks out the repository and configures .NET 10.0.x on an Ubuntu runner.
+4. It restores NuGet dependencies for LifeLink.slnx.
+5. It runs dotnet test LifeLink.slnx --configuration Release --no-restore.
+6. It publishes LifeLink.Api in Release configuration to a publish directory.
+7. azure/webapps-deploy@v3 deploys that output to the lifelink-api-dheeraj App Service.
+8. After a successful deployment, the new API build is available on Azure; the GitHub Actions run provides the job result to inspect.
+
+The API workflow authenticates through the GitHub repository secret AZURE_WEBAPP_PUBLISH_PROFILE, which contains the App Service publish profile. The workflow reads it only for deployment. The secret value must not be added to source code, logs, or documentation.
+
+### Frontend CI/CD — Vercel
+
+The GitHub repository is connected to the Vercel project with these settings:
+
+| Setting | Value |
+|---|---|
+| Project | life-link |
+| Root directory | LifeLink.Client |
+| Framework | Vite |
+| Install command | npm install |
+| Build command | npm run build |
+| Output directory | dist |
+| Production branch | deployment/azure-vercel |
+
+When a commit reaches the connected production branch, Vercel detects it, installs frontend dependencies, runs the Vite production build, and serves the generated dist output at the frontend URL. This deployment is managed by Vercel Git integration; it does not use GitHub Actions.
+
+### Backend and frontend deployment comparison
+
+| Activity | Backend | Frontend |
+|---|---|---|
+| Source repository | GitHub | GitHub |
+| Trigger | Matching push to deployment branch or manual dispatch | Connected production branch push |
+| Build tool | .NET SDK 10 | Vite |
+| Tests/checks | dotnet test in workflow | No frontend test script; npm run lint is available locally but is not part of the configured Vercel build command |
+| Deployment platform | Azure App Service | Vercel |
+| Deployment mechanism | GitHub Actions | Vercel Git integration |
+
+### Example development-to-production workflow
+
+1. Implement a feature locally and run appropriate builds, tests, and lint checks.
+2. Create a feature branch and commit the changes.
+3. Merge the feature branch into deployment/azure-vercel and push to GitHub.
+4. GitHub Actions runs for changes matching its backend path filters; documentation-only and frontend-only changes do not necessarily trigger an API deployment.
+5. Vercel independently builds/deploys changes from the connected production branch.
+6. Check the GitHub Actions run and Vercel deployment status, then verify the deployed application and workflows.
+
+For the full operational procedure—including Azure resource creation, SQL setup, App Service configuration, GitHub Actions secrets, Vercel setup, same-origin proxy verification, commands, and troubleshooting—see the [LifeLink Deployment Guide](miscellaneous/LifeLink-Deployment-Process.md).
 
 ## Development notes
 
