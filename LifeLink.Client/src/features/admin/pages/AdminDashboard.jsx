@@ -2,6 +2,7 @@
 import Navbar from "../../../components/layout/Navbar";
 import Footer from "../../../components/layout/Footer";
 import PendingDonors from "../components/PendingDonors";
+import ReviewedDonors from "../components/ReviewedDonors";
 import AdminDashboardStatistics from "../components/AdminDashboardStatistics";
 import CityManagement from "../components/CityManagement";
 
@@ -17,6 +18,7 @@ function AdminDashboard() {
                         Manage donor registrations, verification,
                         platform statistics, and available cities.
                     </p>
+                    <a href="#reviewed-donors" className="link-danger">Reviewed Donors</a>
                 </div>
 
                 {/* Platform Statistics */}
@@ -27,6 +29,7 @@ function AdminDashboard() {
 
                 {/* Donor Management */}
                 <PendingDonors />
+                <ReviewedDonors />
             </main>
 
             <Footer />
