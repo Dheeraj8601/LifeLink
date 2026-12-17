@@ -487,6 +487,8 @@ recurringJobManager.AddOrUpdate<BloodRequestExpirationJob>(
 // and rate limiting.
 app.UseForwardedHeaders();
 
+app.UseStaticFiles();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
