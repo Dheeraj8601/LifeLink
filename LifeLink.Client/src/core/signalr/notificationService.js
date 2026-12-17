@@ -5,10 +5,9 @@ import {
 } from '@microsoft/signalr'
 
 const HUB_URL =
-    import.meta.env.VITE_SIGNALR_HUB_URL ||
-    (import.meta.env.DEV
+    import.meta.env.DEV
         ? 'https://localhost:7269/hubs/notifications'
-        : '')
+        : '/hubs/notifications'
 
 if (!HUB_URL) {
     throw new Error(
