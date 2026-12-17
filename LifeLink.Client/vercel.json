@@ -1,5 +1,14 @@
+
 {
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://lifelink-api-dheeraj-feg5dvbvb9b9ahhm.centralindia-01.azurewebsites.net/api/:path*"
+    },
+    {
+      "source": "/hubs/:path*",
+      "destination": "https://lifelink-api-dheeraj-feg5dvbvb9b9ahhm.centralindia-01.azurewebsites.net/hubs/:path*"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
